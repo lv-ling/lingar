@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { createManifest, sha256 } from '../../src/manifest/manifest.js'
+import { commitPlan, createPlan } from '../../src/transaction/transaction.js'
+import type { CandidateFile, Manifest } from '../../src/types.js'
+
+test('transaction failure restores prior files and removes partial additions', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'lingar-rollback-'))
+  await writeFile(path.join(project, 'a.md'), 'old\n')
+  const previous: Manifest = {
+    schemaVersion: 1,
+    generator: { name: 'lingar-cli', version: '1.0.0' },
+    catalog: { version: '1.0.0' },
+    explicitModules: [],
+    resolvedModules: [],
+    agents: ['cursor'],
+    files: [{ path: 'a.md', kind: 'exclusive', owners: ['cursor'], sources: ['old@1'], hash: sha256('old\n') }],
+  }
+  const candidates: CandidateFile[] = [
+    { path: 'a.md', kind: 'exclusive', owners: ['cursor'], sources: ['new@1'], content: 'new\n' },
+    { path: 'b.md', kind: 'exclusive', owners: ['cursor'], sources: ['new@1'], content: 'added\n' },
+  ]
+  const manifest = createManifest({ catalogVersion: '1.0.0', explicitModules: [], resolvedModules: [], agents: ['cursor'], candidates })
+  const plan = await createPlan(project, candidates, manifest, previous)
+  await assert.rejects(commitPlan(project, plan, undefined, { failAfterWrites: 1 }))
+  assert.equal(await readFile(path.join(project, 'a.md'), 'utf8'), 'old\n')
+  await assert.rejects(access(path.join(project, 'b.md')))
+  await assert.rejects(access(path.join(project, '.lingar/manifest.json')))
+})

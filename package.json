@@ -1,0 +1,53 @@
+{
+  "name": "lingar-cli",
+  "version": "1.0.0",
+  "description": "按需生成并安全同步多种 AI 编码 Agent 项目规则的 CLI",
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "cursor",
+    "codex",
+    "claude-code",
+    "copilot",
+    "rules"
+  ],
+  "author": "lvling",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "lingar": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "rules",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src tests scripts eslint.config.js --no-error-on-unmatched-pattern",
+    "test": "node --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts tests/package/*.test.ts",
+    "test:coverage": "node --experimental-test-coverage --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "pack:check": "npm run build && node scripts/packCheck.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@eslint/js": "^9.33.0",
+    "@types/node": "^24.3.0",
+    "esbuild": "^0.25.9",
+    "eslint": "^9.33.0",
+    "tsx": "^4.20.4",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.40.0",
+    "yaml": "^2.8.1"
+  }
+}

@@ -1,0 +1,88 @@
+import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
+import { LingARError } from '../errors.js'
+import type { Catalog, CatalogModule } from '../types.js'
+
+const adjacentRulesRoot = fileURLToPath(new URL('../rules/', import.meta.url))
+const sourceRulesRoot = fileURLToPath(new URL('../../rules/', import.meta.url))
+export const RULES_ROOT = existsSync(path.join(adjacentRulesRoot, 'catalog.json')) ? adjacentRulesRoot : sourceRulesRoot
+const CATALOG_PATH = path.join(RULES_ROOT, 'catalog.json')
+
+let catalogPromise: Promise<Catalog> | undefined
+
+export function loadCatalog(): Promise<Catalog> {
+  catalogPromise ??= readFile(CATALOG_PATH, 'utf8').then((text) => validateCatalog(JSON.parse(text) as unknown))
+  return catalogPromise
+}
+
+function validateCatalog(value: unknown): Catalog {
+  if (!isRecord(value) || typeof value.version !== 'string' || !Array.isArray(value.modules)) {
+    throw new LingARError('官方规则目录格式无效', { errorCode: 'CATALOG_INVALID' })
+  }
+  const modules = value.modules as CatalogModule[]
+  const ids = new Set<string>()
+  for (const module of modules) {
+    if (!isRecord(module) || typeof module.id !== 'string' || ids.has(module.id)) {
+      throw new LingARError('官方规则目录包含无效或重复模块 ID', { errorCode: 'CATALOG_INVALID' })
+    }
+    ids.add(module.id)
+  }
+  for (const module of modules) {
+    for (const dependency of module.requires) {
+      if (!ids.has(dependency)) throw new LingARError(`模块 ${module.id} 的依赖不存在：${dependency}`, { errorCode: 'CATALOG_INVALID' })
+    }
+  }
+  return { version: value.version, modules }
+}
+
+export function catalogMap(catalog: Catalog): Map<string, CatalogModule> {
+  return new Map(catalog.modules.map((module) => [module.id, module]))
+}
+
+export function normalizeModuleId(input: string, domain?: 'frontend' | 'backend'): string {
+  if (input.includes('.')) return input
+  if (domain === 'frontend') return `frontend.${input}`
+  if (domain === 'backend') return input === 'java' ? 'backend.java' : `backend.java.${input}`
+  return input
+}
+
+export function resolveModules(catalog: Catalog, explicit: string[], allowDependencies: boolean): { resolved: string[]; addedDependencies: string[]; overlaps: string[] } {
+  const modules = catalogMap(catalog)
+  const explicitSet = new Set(explicit)
+  const resolved = new Set<string>()
+  const visiting = new Set<string>()
+
+  const visit = (id: string): void => {
+    const module = modules.get(id)
+    if (!module) throw new LingARError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+    if (visiting.has(id)) throw new LingARError(`模块依赖存在循环：${id}`, { errorCode: 'MODULE_CYCLE' })
+    if (resolved.has(id)) return
+    visiting.add(id)
+    for (const dependency of module.requires) visit(dependency)
+    visiting.delete(id)
+    resolved.add(id)
+  }
+
+  for (const id of [...explicitSet].sort()) visit(id)
+  const addedDependencies = [...resolved].filter((id) => !explicitSet.has(id)).sort()
+  if (addedDependencies.length > 0 && !allowDependencies) {
+    throw new LingARError(`需要补齐依赖：${addedDependencies.join(', ')}；请使用 --with-deps 授权`, {
+      errorCode: 'DEPENDENCY_AUTH_REQUIRED',
+    })
+  }
+
+  for (const id of resolved) {
+    const module = modules.get(id)!
+    const conflict = module.conflicts.find((candidate) => resolved.has(candidate))
+    if (conflict) throw new LingARError(`模块互斥：${id} 与 ${conflict}`, { errorCode: 'MODULE_CONFLICT' })
+  }
+
+  const overlaps = [...resolved].flatMap((id) => modules.get(id)!.overlaps.filter((other) => resolved.has(other)).map((other) => `${id} ↔ ${other}`))
+  return { resolved: [...resolved], addedDependencies, overlaps: [...new Set(overlaps)].sort() }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

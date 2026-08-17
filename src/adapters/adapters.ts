@@ -1,0 +1,119 @@
+import { LingARError } from '../errors.js'
+import type { Agent, CandidateFile, RuleSource } from '../types.js'
+
+const START = '<!-- lingar:managed:start routing-v1 -->'
+const END = '<!-- lingar:managed:end routing-v1 -->'
+
+export function renderAgentFiles(agents: Agent[], rules: RuleSource[]): CandidateFile[] {
+  const files: CandidateFile[] = []
+  for (const agent of agents) {
+    if (agent === 'cursor') files.push(...renderCursor(rules))
+    if (agent === 'claude') files.push(...renderClaude(rules))
+    if (agent === 'qoder') files.push(...renderQoder(rules))
+    if (agent === 'vscode') files.push(...renderCopilot(rules))
+  }
+  const sharedOwners = agents.filter((agent): agent is 'codex' | 'qoder' => agent === 'codex' || agent === 'qoder')
+  if (sharedOwners.length > 0) files.push(renderAgentsBlock(sharedOwners, rules))
+  return files.sort((a, b) => a.path.localeCompare(b.path, 'en'))
+}
+
+export function mergeManagedBlock(existing: string | undefined, block: string): string {
+  if (existing === undefined || existing.length === 0) return block
+  const startCount = existing.split(START).length - 1
+  const endCount = existing.split(END).length - 1
+  if (startCount === 0 && endCount === 0) return `${existing.trimEnd()}\n\n${block}`
+  if (startCount !== 1 || endCount !== 1 || existing.indexOf(START) > existing.indexOf(END)) {
+    throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+  }
+  const start = existing.indexOf(START)
+  const end = existing.indexOf(END) + END.length
+  return `${existing.slice(0, start)}${block.trimEnd()}${existing.slice(end)}`.replace(/\r\n?/gu, '\n').replace(/\n*$/u, '\n')
+}
+
+export function extractManagedBlock(content: string): string | undefined {
+  const start = content.indexOf(START)
+  const end = content.indexOf(END)
+  if (start < 0 && end < 0) return undefined
+  if (start < 0 || end < start) throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+  return `${content.slice(start, end + END.length).trimEnd()}\n`
+}
+
+export function removeManagedBlock(content: string): string {
+  const start = content.indexOf(START)
+  const end = content.indexOf(END)
+  if (start < 0 && end < 0) return content
+  if (start < 0 || end < start) throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+  return `${content.slice(0, start).trimEnd()}\n${content.slice(end + END.length).trimStart()}`.trim()
+}
+
+function renderCursor(rules: RuleSource[]): CandidateFile[] {
+  return rules.map((rule) => ({
+    path: `.cursor/rules/lingar-${slug(rule.id)}.mdc`,
+    kind: 'exclusive',
+    owners: ['cursor'],
+    sources: [rule.source],
+    content: `---\ndescription: ${yamlString(rule.description)}\nglobs:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\nalwaysApply: ${rule.id.includes('.common.') ? 'true' : 'false'}\n---\n\n${rule.content}`,
+  }))
+}
+
+function renderClaude(rules: RuleSource[]): CandidateFile[] {
+  const files: CandidateFile[] = rules.map((rule) => ({
+    path: `.claude/rules/lingar/${slug(rule.id)}.md`,
+    kind: 'exclusive',
+    owners: ['claude'],
+    sources: [rule.source],
+    content: `---\npaths:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
+  }))
+  files.push({ path: 'CLAUDE.md', kind: 'managed-block', owners: ['claude'], sources: ['routing@1'], content: managedBlock('Claude Code', rules) })
+  return files
+}
+
+function renderQoder(rules: RuleSource[]): CandidateFile[] {
+  const files = rules.map((rule): CandidateFile => ({
+    path: `.qoder/rules/lingar/${slug(rule.id)}.md`,
+    kind: 'exclusive',
+    owners: ['qoder'],
+    sources: [rule.source],
+    content: `---\ntype: specific-files\nfiles:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
+  }))
+  const size = files.reduce((total, file) => total + file.content.length, 0)
+  if (size > 100_000) throw new LingARError('Qoder 活跃规则总字符数超过 100,000', { errorCode: 'QODER_SIZE_LIMIT' })
+  return files
+}
+
+function renderCopilot(rules: RuleSource[]): CandidateFile[] {
+  const files: CandidateFile[] = rules.map((rule) => ({
+    path: `.github/instructions/lingar-${slug(rule.id)}.instructions.md`,
+    kind: 'exclusive',
+    owners: ['vscode'],
+    sources: [rule.source],
+    content: `---\napplyTo: ${yamlString(rule.globs.join(','))}\n---\n\n${rule.content}`,
+  }))
+  files.push({ path: '.github/copilot-instructions.md', kind: 'managed-block', owners: ['vscode'], sources: ['routing@1'], content: managedBlock('GitHub Copilot', rules) })
+  return files
+}
+
+function renderAgentsBlock(owners: ('codex' | 'qoder')[], rules: RuleSource[]): CandidateFile {
+  const content = managedBlock(`Codex/Qoder（${owners.join(', ')}）`, rules, true)
+  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new LingARError('根 AGENTS.md LingAR 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
+  return { path: 'AGENTS.md', kind: 'managed-block', owners, sources: rules.map((rule) => rule.source), content }
+}
+
+function managedBlock(target: string, rules: RuleSource[], includeContent = false): string {
+  const lines = [START, `# LingAR 路由（${target}）`, '', '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。', '']
+  for (const rule of rules) {
+    lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
+    if (includeContent) lines.push(rule.content.trimEnd(), '')
+    else lines.push(`来源：${rule.source}`, '')
+  }
+  lines.push(END, '')
+  return lines.join('\n')
+}
+
+function slug(id: string): string {
+  return id.replace(/^custom\./u, 'custom-').replace(/\./gu, '-')
+}
+
+function yamlString(value: string): string {
+  return JSON.stringify(value)
+}

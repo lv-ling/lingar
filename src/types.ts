@@ -1,0 +1,90 @@
+export const AGENTS = ['cursor', 'codex', 'claude', 'qoder', 'vscode'] as const
+
+export type Agent = (typeof AGENTS)[number]
+export type FileKind = 'exclusive' | 'managed-block'
+
+export interface DomainSelection {
+  language: string
+  framework?: string
+  modules: string[]
+}
+
+export interface LingARConfig {
+  version: 1
+  ruleLanguage: 'zh-CN'
+  domains: {
+    frontend?: DomainSelection
+    backend?: DomainSelection
+  }
+  agents: Agent[]
+  customRulesDir: string
+}
+
+export interface CatalogModule {
+  id: string
+  version: string
+  status: 'stable' | 'experimental' | 'planned'
+  rulePath: string
+  requires: string[]
+  conflicts: string[]
+  overlaps: string[]
+  globs: string[]
+  description: string
+}
+
+export interface Catalog {
+  version: string
+  modules: CatalogModule[]
+}
+
+export interface RuleSource {
+  id: string
+  title: string
+  description: string
+  globs: string[]
+  content: string
+  source: string
+  custom: boolean
+}
+
+export interface CandidateFile {
+  path: string
+  kind: FileKind
+  owners: Agent[]
+  sources: string[]
+  content: string
+}
+
+export interface ManifestFile {
+  path: string
+  kind: FileKind
+  owners: Agent[]
+  sources: string[]
+  hash: string
+}
+
+export interface Manifest {
+  schemaVersion: 1
+  generator: { name: 'lingar-cli'; version: string }
+  catalog: { version: string }
+  explicitModules: string[]
+  resolvedModules: string[]
+  agents: Agent[]
+  files: ManifestFile[]
+}
+
+export type PlanAction = 'add' | 'modify' | 'delete' | 'skip'
+
+export interface PlannedFile {
+  path: string
+  action: PlanAction
+  kind: FileKind
+  candidate?: CandidateFile
+  previous?: ManifestFile
+  finalContent?: string
+}
+
+export interface CoordinationPlan {
+  files: PlannedFile[]
+  manifest: Manifest
+}

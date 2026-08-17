@@ -8,11 +8,22 @@ LingAR CLI 按项目选择技术规则，并为 Cursor、Codex、Claude Code、Q
 
 ```bash
 npm ci
-npm run typecheck
-npm run lint
-npm test
+npm run dev -- --help
+npm run check
 npm run build
+npm start -- --help
 ```
+
+常用脚本：
+
+- `npm run dev -- <参数>`：直接运行 TypeScript 源码，适合本地开发。
+- `npm start -- <参数>`：运行已经构建的 `dist/cli.js`。
+- `npm run check`：依次执行类型检查、Lint 和全部测试。
+- `npm run test:unit`、`test:integration`、`test:package`：分别运行对应测试层级。
+- `npm run test:coverage`：运行覆盖率检查。
+- `npm run pack:check`：构建并检查 npm 包内容契约。
+
+`npm pack` 会通过 `prepack` 自动构建；`npm publish` 会通过 `prepublishOnly` 自动执行完整发布前检查。
 
 ## 使用
 

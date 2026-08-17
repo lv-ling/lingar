@@ -33,11 +33,19 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "dev": "node --import tsx src/cli.ts",
+    "start": "node dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tests scripts eslint.config.js --no-error-on-unmatched-pattern",
     "test": "node --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts tests/package/*.test.ts",
+    "test:unit": "node --import tsx --test tests/unit/*.test.ts",
+    "test:integration": "node --import tsx --test tests/integration/*.test.ts",
+    "test:package": "node --import tsx --test tests/package/*.test.ts",
     "test:coverage": "node --experimental-test-coverage --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
-    "pack:check": "npm run build && node scripts/packCheck.mjs"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "pack:check": "npm run build && node scripts/packCheck.mjs",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run check && npm run test:coverage && npm run pack:check"
   },
   "dependencies": {},
   "devDependencies": {

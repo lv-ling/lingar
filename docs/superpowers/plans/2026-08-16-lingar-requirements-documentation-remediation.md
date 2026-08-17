@@ -1,7 +1,5 @@
 # LingAR CLI 需求文档整改实施计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** 将已批准的需求审查设计落实为一套职责清晰、相互可追踪、可直接指导后续 CLI 技术规划和验收的产品文档。
 
 **Architecture:** 保留 `需求说明书.md` 作为主 PRD，把规则模块全集、生成与 Agent 适配细节、npm 发布流程拆为独立文档；审查报告记录原稿问题和迁移决策，追踪矩阵把每条需求连接到技术规格与验收场景。所有文档共享同一套领域模型、规则来源模型、需求编号和术语。

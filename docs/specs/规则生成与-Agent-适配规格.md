@@ -65,6 +65,8 @@ lingar-cli/
 | `docs/` | 产品、技术和发布文档 | source-owned，开发文档默认不发布 |
 | `dist/` | 编译后的 ESM 与可执行入口 | source-owned build output |
 
+实现边界必须在源码中保持可定位：`src/commands` 只编排用户命令，`src/adapters` 只负责目标格式，`src/transaction` 统一负责差异、备份、提交和回滚；官方规则根分别是 `rules/common`、`rules/frontend` 与 `rules/backend/java`。
+
 ### 3.2 `lingar init` 后的用户目标项目
 
 ```text

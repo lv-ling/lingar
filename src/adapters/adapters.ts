@@ -8,6 +8,7 @@ export function renderAgentFiles(agents: Agent[], rules: RuleSource[]): Candidat
   const files: CandidateFile[] = []
   for (const agent of agents) {
     if (agent === 'cursor') files.push(...renderCursor(rules))
+    if (agent === 'codex') files.push(...renderCodex(rules))
     if (agent === 'claude') files.push(...renderClaude(rules))
     if (agent === 'qoder') files.push(...renderQoder(rules))
     if (agent === 'vscode') files.push(...renderCopilot(rules))
@@ -56,6 +57,16 @@ function renderCursor(rules: RuleSource[]): CandidateFile[] {
   }))
 }
 
+function renderCodex(rules: RuleSource[]): CandidateFile[] {
+  return rules.map((rule) => ({
+    path: `.lingar/rules/codex/lingar-${slug(rule.id)}.md`,
+    kind: 'exclusive',
+    owners: ['codex'],
+    sources: [rule.source],
+    content: rule.content,
+  }))
+}
+
 function renderClaude(rules: RuleSource[]): CandidateFile[] {
   const files: CandidateFile[] = rules.map((rule) => ({
     path: `.claude/rules/lingar/${slug(rule.id)}.md`,
@@ -94,17 +105,36 @@ function renderCopilot(rules: RuleSource[]): CandidateFile[] {
 }
 
 function renderAgentsBlock(owners: ('codex' | 'qoder')[], rules: RuleSource[]): CandidateFile {
-  const content = managedBlock(`Codex/Qoder（${owners.join(', ')}）`, rules, true)
+  const lines = [
+    START,
+    `# LingAR 路由（Codex/Qoder：${owners.join(', ')}）`,
+    '',
+    '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。',
+  ]
+  if (owners.includes('codex')) {
+    lines.push('', 'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `.lingar/rules/codex/` 文件。')
+  }
+  if (owners.includes('qoder')) {
+    lines.push('', 'Qoder 详细规则位于 `.qoder/rules/lingar/`，由其文件作用域机制加载。')
+  }
+  lines.push('')
+  for (const rule of rules) {
+    lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`)
+    if (owners.includes('codex')) lines.push('', `Codex 规则：.lingar/rules/codex/lingar-${slug(rule.id)}.md`)
+    if (owners.includes('qoder')) lines.push('', `Qoder 规则：.qoder/rules/lingar/${slug(rule.id)}.md`)
+    lines.push('')
+  }
+  lines.push(END, '')
+  const content = lines.join('\n')
   if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new LingARError('根 AGENTS.md LingAR 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
   return { path: 'AGENTS.md', kind: 'managed-block', owners, sources: rules.map((rule) => rule.source), content }
 }
 
-function managedBlock(target: string, rules: RuleSource[], includeContent = false): string {
+function managedBlock(target: string, rules: RuleSource[]): string {
   const lines = [START, `# LingAR 路由（${target}）`, '', '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。', '']
   for (const rule of rules) {
     lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
-    if (includeContent) lines.push(rule.content.trimEnd(), '')
-    else lines.push(`来源：${rule.source}`, '')
+    lines.push(`来源：${rule.source}`, '')
   }
   lines.push(END, '')
   return lines.join('\n')

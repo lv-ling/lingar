@@ -1,4 +1,4 @@
-# LingAR CLI v1.0 代码实施状态
+# LingAR CLI v1.x 代码实施状态
 
 > 日期：2026-08-17
 > 状态：本地实现与发布物验证完成；npm 发布及真实仓库元数据待维护者执行。
@@ -7,7 +7,9 @@
 
 - TypeScript + ESM 单包 CLI，最低 Node.js 22，发布 bundle 零运行时依赖。
 - `init`、`add`、`remove`、`list`、`update`、`diff`、`doctor` 和 `target list/add/remove/sync`。
-- 17 个 v1.0 canonical 模块、依赖闭包、互斥/重叠诊断和实际规则正文。
+- 20 个 canonical 模块、依赖闭包、互斥/重叠诊断和实际规则正文；单模块可展开为多份聚焦规则。
+- Vue 模块拆分为 8 份作用域规则，并新增框架无关的国际化与浏览器存储模块。
+- 新增框架无关的交互模块，覆盖异步按钮、语义层级、危险确认、表单反馈、批量操作和无障碍状态。
 - `.lingar/lingar.config.yaml`、`.lingar/manifest.json`、SHA-256、catalog 锁与自定义规则校验。
 - Cursor、Codex、Claude Code、Qoder、VS Code/GitHub Copilot 适配器。
 - 独占文件与共享受管区块、漂移检测、备份 journal、manifest 最后提交和失败回滚。

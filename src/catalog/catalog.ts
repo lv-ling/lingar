@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { LingARError } from '../errors.js'
-import type { Catalog, CatalogModule } from '../types.js'
+import type { Catalog, CatalogModule, ResolvedCatalogRule } from '../types.js'
 
 const adjacentRulesRoot = fileURLToPath(new URL('../rules/', import.meta.url))
 const sourceRulesRoot = fileURLToPath(new URL('../../rules/', import.meta.url))
@@ -23,11 +23,17 @@ function validateCatalog(value: unknown): Catalog {
   }
   const modules = value.modules as CatalogModule[]
   const ids = new Set<string>()
+  const ruleIds = new Set<string>()
   for (const module of modules) {
-    if (!isRecord(module) || typeof module.id !== 'string' || ids.has(module.id)) {
+    if (!isValidModuleBase(module) || ids.has(module.id)) {
       throw new LingARError('官方规则目录包含无效或重复模块 ID', { errorCode: 'CATALOG_INVALID' })
     }
     ids.add(module.id)
+    const definitions = resolveCatalogRules(module)
+    for (const definition of definitions) {
+      if (ruleIds.has(definition.id)) throw new LingARError(`官方规则 ID 重复：${definition.id}`, { errorCode: 'CATALOG_INVALID' })
+      ruleIds.add(definition.id)
+    }
   }
   for (const module of modules) {
     for (const dependency of module.requires) {
@@ -39,6 +45,27 @@ function validateCatalog(value: unknown): Catalog {
 
 export function catalogMap(catalog: Catalog): Map<string, CatalogModule> {
   return new Map(catalog.modules.map((module) => [module.id, module]))
+}
+
+export function resolveCatalogRules(module: CatalogModule): ResolvedCatalogRule[] {
+  const hasSingle = typeof module.rulePath === 'string' || module.globs !== undefined
+  const hasMultiple = module.rules !== undefined
+  if (hasSingle === hasMultiple) throw new LingARError(`模块 ${module.id} 必须且只能使用 rulePath/globs 或 rules`, { errorCode: 'CATALOG_INVALID' })
+  if (hasMultiple) {
+    if (!Array.isArray(module.rules) || module.rules.length === 0) throw new LingARError(`模块 ${module.id} 的 rules 不能为空`, { errorCode: 'CATALOG_INVALID' })
+    const topics = new Set<string>()
+    return module.rules.map((rule) => {
+      if (!isRecord(rule) || typeof rule.topic !== 'string' || !isKebabCase(rule.topic) || topics.has(rule.topic) || typeof rule.rulePath !== 'string' || !isSafeRulePath(rule.rulePath) || !isStringArray(rule.globs) || rule.globs.length === 0 || typeof rule.description !== 'string' || rule.description.length === 0) {
+        throw new LingARError(`模块 ${module.id} 包含无效或重复的规则定义`, { errorCode: 'CATALOG_INVALID' })
+      }
+      topics.add(rule.topic)
+      return { id: `${module.id}.${rule.topic}`, rulePath: rule.rulePath, globs: rule.globs, description: rule.description }
+    })
+  }
+  if (typeof module.rulePath !== 'string' || !isSafeRulePath(module.rulePath) || !isStringArray(module.globs) || module.globs.length === 0) {
+    throw new LingARError(`模块 ${module.id} 的 rulePath/globs 无效`, { errorCode: 'CATALOG_INVALID' })
+  }
+  return [{ id: module.id, rulePath: module.rulePath, globs: module.globs, description: module.description }]
 }
 
 export function normalizeModuleId(input: string, domain?: 'frontend' | 'backend'): string {
@@ -85,4 +112,34 @@ export function resolveModules(catalog: Catalog, explicit: string[], allowDepend
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isValidModuleBase(value: unknown): value is CatalogModule {
+  if (!isRecord(value)) return false
+  return typeof value.id === 'string'
+    && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/u.test(value.id)
+    && typeof value.version === 'string'
+    && ['stable', 'experimental', 'planned'].includes(String(value.status))
+    && isStringArray(value.requires)
+    && isStringArray(value.conflicts)
+    && isStringArray(value.overlaps)
+    && typeof value.description === 'string'
+    && value.description.length > 0
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+}
+
+function isKebabCase(value: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)
+}
+
+function isSafeRulePath(value: string): boolean {
+  const segments = value.split('/')
+  return value.length > 3
+    && value.endsWith('.md')
+    && !path.isAbsolute(value)
+    && !value.includes('\\')
+    && segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..')
 }

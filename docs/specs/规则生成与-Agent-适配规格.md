@@ -1,13 +1,13 @@
 # LingAR CLI 规则生成与 Agent 适配规格
 
-> 面向版本：v1.0  
+> 面向版本：v1.x（当前规则目录 v1.3）
 > 规范性输入：[`需求说明书.md`](../../需求说明书.md)、[规则模块目录](../product/规则模块目录.md)、[外部事实核验](../reviews/2026-08-16-外部事实核验.md)
 
 ## 1. 职责与非目标
 
 本文档定义后续 CLI 实现必须遵守的配置、manifest、依赖解析、规则协调、文件事务和 Agent 输出接口。它不规定规则正文内容，不初始化业务项目，不安装技术栈依赖，也不执行 npm 发布。
 
-用户可见命令语义和退出码以主 PRD 为准，canonical module ID 以模块目录为准。本规格不得增加 v1.0 命令、模块或 Agent，也不得让生成产物依赖 npm 全局目录、npx 临时目录或 CLI 开发仓库路径。
+用户可见命令语义和退出码以主 PRD 为准，canonical module ID 以模块目录为准。本规格不得擅自增加命令、模块或 Agent，也不得让生成产物依赖 npm 全局目录、npx 临时目录或 CLI 开发仓库路径。
 
 ## 2. 术语和系统边界
 
@@ -110,7 +110,7 @@ domains:
   frontend:
     language: typescript
     framework: vue
-    modules: [vite, vue-router, axios, pinia, element-plus, echarts, unocss]
+    modules: [vite, vue-router, axios, pinia, element-plus, echarts, unocss, i18n, storage, interaction]
   backend:
     language: java
     framework: spring-boot
@@ -133,6 +133,8 @@ customRulesDir: .lingar/rules/custom
 
 官方模块字段和路径规则以[模块元数据契约](../product/规则模块目录.md#3-模块元数据契约)为准。实现加载 manifest 锁定版本对应的 catalog 快照，先校验所有 ID、路径、依赖、冲突与 glob，再接受配置输入。
 
+单文档模块声明 `rulePath` 与 `globs`；需要按关注点控制长度和适用范围的模块声明非空 `rules` 数组，两种形态互斥。加载器把每个子规则展开为 `<module-id>.<topic>`，分别读取正文、保留各自 glob，并交给 Agent 适配器独立渲染。manifest 的 `explicitModules`/`resolvedModules` 仍记录用户选择的模块，`files[].sources` 记录实际展开后的规则 ID，因此拆分正文不会伪造更多用户选择。
+
 catalog 必须可由版本精确定位且内容不可在同一版本下变化。模块正文和元数据的包内路径使用 POSIX 分隔符；运行时用 URL/路径 API 从当前 ESM 包定位，生成阶段把正文编译进项目产物，不能把包安装绝对路径写入候选文件。
 
 ## 6. 自定义规则契约
@@ -142,7 +144,8 @@ catalog 必须可由版本精确定位且内容不可在同一版本下变化。
 - `custom/common` 对每个已启用 Agent 和任务均可用。
 - `custom/frontend/{technology}` 只应用于匹配的前端范围。
 - `custom/backend/{language}` 只应用于匹配后端语言；更深技术目录进一步缩小范围，不会扩大范围。
-- 自定义主题覆盖冲突的官方主题；`doctor` 输出双方 ID、路径和最终胜者。
+- 自定义规则去掉 `custom.` 前缀后的完整 ID 与官方规则 ID 相同时覆盖官方规则；例如 `custom.frontend.vue.project-structure` 覆盖 `frontend.vue.project-structure`。末级 topic 相同但技术范围不同不得互相覆盖。
+- 多文档模块必须精确到子规则 ID 才构成覆盖；例如 `custom.backend.java.spring-boot.transactions` 覆盖事务子规则，`custom.backend.java.spring-boot` 只作为额外自定义规则。
 - 非法路径、重复 ID、缺失或未知 frontmatter、ID/目录不一致、绝对或逃逸 glob 阻塞所有写入生成。
 - 共享文件受管区块外用户内容只保留，不传播给其他 Agent。
 
@@ -154,13 +157,13 @@ catalog 必须可由版本精确定位且内容不可在同一版本下变化。
 {
   "schemaVersion": 1,
   "generator": { "name": "lingar-cli", "version": "1.0.0" },
-  "catalog": { "version": "1.0.0" },
+  "catalog": { "version": "1.3.0" },
   "explicitModules": ["frontend.vue-router"],
   "resolvedModules": ["frontend.typescript", "frontend.vue", "frontend.vue-router"],
   "agents": ["cursor", "codex"],
   "files": [
     {
-      "path": ".cursor/rules/frontend-vue-router.mdc",
+      "path": ".cursor/rules/lingar-frontend-vue-router.mdc",
       "kind": "exclusive",
       "owners": ["cursor"],
       "sources": ["frontend.vue-router@1.0.0"],
@@ -201,7 +204,7 @@ catalog 必须可由版本精确定位且内容不可在同一版本下变化。
 
 交互模式可询问是否接受显示的依赖扩展；非交互模式缺少 `--with-deps` 时以退出码 1 停止且不生成候选。`--yes` 仅确认随后显示的写入计划。移除被反向依赖引用的模块必须拒绝，或先显示包含依赖者的完整移除计划并获得明确授权。
 
-有效规则集合先选锁定官方规则，再合入自定义规则与允许的配置覆盖；更具体 scope 优先，自定义来源在同主题冲突时优先。每次覆盖都保留诊断记录，渲染器只收到已排序且冲突已决议的集合。
+有效规则集合先选锁定官方规则并展开多文档模块，再合入自定义规则与允许的配置覆盖；完整范围 ID 相同的自定义来源优先。每次覆盖都应保留诊断记录，渲染器只收到已排序且冲突已决议的集合。
 
 ## 9. 命令状态转换
 
@@ -264,7 +267,7 @@ resolve project root
 | Agent | 通用入口 | 领域输出 | 作用域机制 | 关键限制 |
 | --- | --- | --- | --- | --- |
 | Cursor | `.cursor/rules/lingar-common.mdc` | 例如 `.cursor/rules/lingar-frontend-vue-router.mdc` | `globs`、`description`、`alwaysApply` | 不生成已弃用的 `.cursorrules`；避免与根 `AGENTS.md` 重复正文 |
-| Codex | 根 `AGENTS.md` 受管区块 | 必要的子目录 `AGENTS.md` | 从根到工作目录的层级发现 | 根摘要为默认 32 KiB 组合上限保留安全余量 |
+| Codex | 根 `AGENTS.md` 受管区块 | `.lingar/rules/codex/lingar-*.md` | 根路由要求按匹配范围读取详细规则 | 详细文件不自动发现；根摘要为默认 32 KiB 组合上限保留安全余量 |
 | Claude Code | 根 `CLAUDE.md` 受管区块 | `.claude/rules/lingar/**/*.md` | `paths` frontmatter 或默认加载 | 根文件只保留导入、概述和冲突优先级 |
 | Qoder | 根 `AGENTS.md` 共享受管区块 | `.qoder/rules/lingar/**/*.md` | Always、Model Decision、Specific Files | 生成前校验活跃规则总字符数不超过 100,000 |
 | VS Code/GitHub Copilot | `.github/copilot-instructions.md` 受管区块 | `.github/instructions/lingar-*.instructions.md` | `applyTo` | 不依赖外部绝对路径 |
@@ -274,7 +277,7 @@ resolve project root
 | 目标 | 2026-08-16 官方事实 | LingAR 设计决策 | 官方来源 |
 | --- | --- | --- | --- |
 | Cursor | 项目规则入口与作用域机制由 Cursor Rules 定义 | 编译为主题化 `.mdc`，不依赖已弃用单文件入口 | https://docs.cursor.com/context/rules |
-| Codex | 层级发现 `AGENTS.md`/override，默认组合大小上限 32 KiB | 根区块只放路由摘要，必要时按目录细化 | https://learn.chatgpt.com/docs/agent-configuration/agents-md |
+| Codex | 层级发现 `AGENTS.md`/override，默认组合大小上限 32 KiB | 根区块只放路由摘要，并显式要求按范围读取 `.lingar/rules/codex/` 详细正文 | https://learn.chatgpt.com/docs/agent-configuration/agents-md |
 | Claude Code | 使用 `CLAUDE.md` 与递归 `.claude/rules/*.md`，规则可用 `paths` | 根入口精简，详细正文进入 LingAR 子目录 | https://code.claude.com/docs/en/memory |
 | Qoder | 支持项目规则类型、根 `AGENTS.md`，活跃规则总字符上限 100,000 | 专属规则进入 `.qoder/rules/lingar`，根路由与 Codex 共享 | https://docs.qoder.com/user-guide/rules |
 | GitHub Copilot | 支持仓库级文件和带 `applyTo` 的路径规则 | 通用摘要进入共享入口，领域规则按路径拆分 | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions |

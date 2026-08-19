@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
+import { sha256 } from '../../src/manifest/manifest.js'
 
 const rootDirectory = path.resolve(import.meta.dirname, '../..')
 const cli = path.join(rootDirectory, 'src/cli.ts')
@@ -18,6 +19,46 @@ test('non-interactive init requires dependency and write authorization', async (
   assert.equal(result.status, 1)
   assert.match(result.stderr, /DEPENDENCY_AUTH_REQUIRED/u)
   await assert.rejects(access(path.join(project, '.lingar/manifest.json')))
+})
+
+test('i18n, storage and interaction modules generate independent scoped rules', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'lingar-frontend-modules-'))
+  const result = run(project, ['init', '--frontend', '--modules', 'frontend.i18n,frontend.storage,frontend.interaction', '--agents', 'cursor', '--with-deps', '--yes'])
+  assert.equal(result.status, 0, result.stderr)
+  const i18n = await readFile(path.join(project, '.cursor/rules/lingar-frontend-i18n.mdc'), 'utf8')
+  const storage = await readFile(path.join(project, '.cursor/rules/lingar-frontend-storage.mdc'), 'utf8')
+  const interaction = await readFile(path.join(project, '.cursor/rules/lingar-frontend-interaction.mdc'), 'utf8')
+  assert.match(i18n, /Intl\.NumberFormat/u)
+  assert.match(storage, /localStorage/u)
+  assert.match(interaction, /danger\/warning 确认/u)
+  assert.equal(run(project, ['doctor']).status, 0)
+})
+
+test('all backend modules generate focused rules for every agent', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'lingar-backend-modules-'))
+  const modules = [
+    'backend.java.mybatis-plus',
+    'backend.java.redis',
+    'backend.java.redisson',
+    'backend.java.spring-security',
+    'backend.java.openapi',
+  ].join(',')
+  const result = run(project, [
+    'init',
+    '--backend',
+    '--modules', modules,
+    '--agents', 'cursor,codex,claude,qoder,vscode',
+    '--with-deps',
+    '--yes',
+  ])
+
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(await readFile(path.join(project, '.cursor/rules/lingar-backend-java-language.mdc'), 'utf8'), /# Java 语言与类型规则/u)
+  assert.match(await readFile(path.join(project, '.qoder/rules/lingar/backend-java-spring-boot-observability.md'), 'utf8'), /低基数/u)
+  assert.match(await readFile(path.join(project, '.claude/rules/lingar/backend-java-spring-security-authorization.md'), 'utf8'), /租户隔离/u)
+  assert.match(await readFile(path.join(project, '.github/instructions/lingar-backend-java-openapi-compatibility-governance.instructions.md'), 'utf8'), /semantic diff/u)
+  assert.equal(run(project, ['diff']).status, 0)
+  assert.equal(run(project, ['doctor']).status, 0)
 })
 
 test('init is idempotent and shared content survives target changes', async () => {
@@ -40,7 +81,7 @@ test('init is idempotent and shared content survives target changes', async () =
 test('drift blocks sync until force creates a backup', async () => {
   const project = await mkdtemp(path.join(tmpdir(), 'lingar-drift-'))
   assert.equal(run(project, ['init', '--frontend', '--agents', 'cursor', '--with-deps', '--yes']).status, 0)
-  const target = path.join(project, '.cursor/rules/lingar-frontend-vue.mdc')
+  const target = path.join(project, '.cursor/rules/lingar-frontend-vue-framework.mdc')
   await writeFile(target, `${await readFile(target, 'utf8')}\nmanual edit\n`)
   assert.equal(run(project, ['doctor']).status, 2)
   const blocked = run(project, ['target', 'sync', '--yes'])
@@ -65,7 +106,7 @@ test('rule and target management commands preserve the catalog lock', async () =
   assert.equal(run(project, ['remove', 'mybatis-plus', '--yes']).status, 0)
   assert.equal(run(project, ['update', '--yes']).status, 0)
   const manifest = JSON.parse(await readFile(path.join(project, '.lingar/manifest.json'), 'utf8')) as { catalog: { version: string }; explicitModules: string[] }
-  assert.equal(manifest.catalog.version, '1.0.0')
+  assert.equal(manifest.catalog.version, '1.3.0')
   assert.ok(!manifest.explicitModules.includes('backend.java.mybatis-plus'))
 })
 
@@ -118,5 +159,41 @@ test('target sync preserves the catalog lock and update changes it explicitly', 
   const update = run(project, ['update', '--yes', '--force'])
   assert.equal(update.status, 0, update.stderr)
   const updated = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
-  assert.equal(updated.catalog.version, '1.0.0')
+  assert.equal(updated.catalog.version, '1.3.0')
+})
+
+test('catalog update replaces legacy backend files transactionally', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'lingar-backend-upgrade-'))
+  const managedDirectory = path.join(project, '.cursor/rules')
+  const stateDirectory = path.join(project, '.lingar')
+  const legacyPath = '.cursor/rules/lingar-backend-java.mdc'
+  const legacyContent = '# Legacy backend rule\n'
+  await mkdir(managedDirectory, { recursive: true })
+  await mkdir(stateDirectory, { recursive: true })
+  await writeFile(path.join(project, legacyPath), legacyContent)
+  await writeFile(path.join(stateDirectory, 'lingar.config.yaml'), 'version: 1\nruleLanguage: zh-CN\ndomains:\n  backend:\n    language: java\n    framework: spring-boot\n    modules: []\nagents:\n  - cursor\ncustomRulesDir: .lingar/rules/custom\n')
+  await writeFile(path.join(stateDirectory, 'manifest.json'), `${JSON.stringify({
+    schemaVersion: 1,
+    generator: { name: 'lingar-cli', version: '1.0.0' },
+    catalog: { version: '1.2.0' },
+    explicitModules: ['backend.java', 'backend.java.spring-boot'],
+    resolvedModules: ['backend.java', 'backend.java.spring-boot'],
+    agents: ['cursor'],
+    files: [{
+      path: legacyPath,
+      kind: 'exclusive',
+      owners: ['cursor'],
+      sources: ['backend.java@1.2.0'],
+      hash: sha256(legacyContent),
+    }],
+  }, null, 2)}\n`)
+
+  const updated = run(project, ['update', '--yes'])
+  assert.equal(updated.status, 0, updated.stderr)
+  assert.match(updated.stdout, /DELETE\s+\.cursor\/rules\/lingar-backend-java\.mdc/u)
+  assert.match(updated.stdout, /备份/u)
+  await assert.rejects(access(path.join(project, legacyPath)))
+  assert.match(await readFile(path.join(project, '.cursor/rules/lingar-backend-java-language.mdc'), 'utf8'), /## 自检清单/u)
+  assert.equal(run(project, ['diff']).status, 0)
+  assert.equal(run(project, ['doctor']).status, 0)
 })

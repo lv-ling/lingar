@@ -22,6 +22,8 @@ test('published tarball installs and runs without registry or source paths', asy
   execFileSync(binary, ['init', '--cwd', project, '--frontend', '--modules', 'frontend.vue-router', '--agents', 'cursor,codex', '--with-deps', '--yes'], executionOptions)
   execFileSync(binary, ['diff', '--cwd', project], executionOptions)
   execFileSync(binary, ['doctor', '--cwd', project], executionOptions)
+  const vueStructure = await readFile(path.join(project, '.cursor/rules/lingar-frontend-vue-project-structure.mdc'), 'utf8')
+  assert.match(vueStructure, /src\/views\/<module>\/<page-name>\/index\.vue/u)
   const generated = `${await readFile(path.join(project, 'AGENTS.md'), 'utf8')}\n${await readFile(path.join(project, '.cursor/rules/lingar-frontend-vue-router.mdc'), 'utf8')}`
   assert.ok(!generated.includes(repositoryRoot))
   assert.ok(!generated.includes('node_modules'))

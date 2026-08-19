@@ -24,10 +24,25 @@ export interface CatalogModule {
   id: string
   version: string
   status: 'stable' | 'experimental' | 'planned'
-  rulePath: string
+  rulePath?: string
+  rules?: CatalogRuleDefinition[]
   requires: string[]
   conflicts: string[]
   overlaps: string[]
+  globs?: string[]
+  description: string
+}
+
+export interface CatalogRuleDefinition {
+  topic: string
+  rulePath: string
+  globs: string[]
+  description: string
+}
+
+export interface ResolvedCatalogRule {
+  id: string
+  rulePath: string
   globs: string[]
   description: string
 }

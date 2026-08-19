@@ -30,6 +30,7 @@ npm start -- --help
 ```bash
 npx lingar-cli --help
 npx lingar-cli init --frontend --backend --modules frontend.vue-router,backend.java.mybatis-plus --agents cursor,codex --with-deps --yes
+npx lingar-cli init --frontend --modules frontend.i18n,frontend.storage,frontend.interaction --agents cursor,codex --with-deps --yes
 npx lingar-cli add frontend.axios --yes
 npx lingar-cli remove frontend.axios --yes
 npx lingar-cli list
@@ -57,6 +58,10 @@ globs:
 
 页面组件不得直接访问底层存储。
 ```
+
+一个模块可以生成多份按文件范围生效的规则：例如 `frontend.vue` 会生成框架基础、目录结构、组件、响应式、组合式函数、模板与无障碍、性能和测试 8 份文档，但配置与 manifest 中仍只记为一个模块。`frontend.i18n`、`frontend.storage` 与 `frontend.interaction` 是可独立选择、框架无关的前端模块。
+
+官方 canonical Markdown 不写 Agent 专属 frontmatter；生成时 Cursor、Claude、Qoder、Copilot 适配器会按各自格式补上作用域 frontmatter。项目自定义规则必须自己提供 `id`、`title`、`description` 和 `globs` frontmatter。
 
 支持的 Agent 名称为 `cursor`、`codex`、`claude`、`qoder`、`vscode`。`--agents auto` 只根据对应产品痕迹预选；单独存在 `.vscode/` 不会被视为已使用 GitHub Copilot。
 

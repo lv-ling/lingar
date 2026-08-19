@@ -1,33 +1,36 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'yaml'
-import { RULES_ROOT, catalogMap } from '../catalog/catalog.js'
+import { RULES_ROOT, catalogMap, resolveCatalogRules } from '../catalog/catalog.js'
 import { LingARError } from '../errors.js'
 import type { Catalog, LingARConfig, RuleSource } from '../types.js'
 import { assertNoSymlinkAncestors } from '../config/safePath.js'
 
 export async function loadEffectiveRules(projectRoot: string, config: LingARConfig, catalog: Catalog, resolvedModules: string[]): Promise<RuleSource[]> {
   const modules = catalogMap(catalog)
-  const official = await Promise.all(resolvedModules.map(async (id): Promise<RuleSource> => {
-    const module = modules.get(id)
-    if (!module) throw new LingARError(`锁定模块不存在：${id}`, { errorCode: 'CATALOG_VERSION_MISMATCH' })
-    const filePath = path.join(RULES_ROOT, module.rulePath)
-    let content: string
-    try {
-      content = normalizeText(await readFile(filePath, 'utf8'))
-    } catch (error) {
-      throw new LingARError(`官方规则正文缺失：${id}`, { errorCode: 'CATALOG_INVALID', path: module.rulePath, cause: error })
-    }
-    return {
-      id,
-      title: firstHeading(content) ?? id,
-      description: module.description,
-      globs: module.globs,
-      content,
-      source: `${id}@${catalog.version}`,
-      custom: false,
-    }
+  const officialGroups = await Promise.all(resolvedModules.map(async (moduleId): Promise<RuleSource[]> => {
+    const module = modules.get(moduleId)
+    if (!module) throw new LingARError(`锁定模块不存在：${moduleId}`, { errorCode: 'CATALOG_VERSION_MISMATCH' })
+    return Promise.all(resolveCatalogRules(module).map(async (rule): Promise<RuleSource> => {
+      const filePath = path.join(RULES_ROOT, rule.rulePath)
+      let content: string
+      try {
+        content = normalizeText(await readFile(filePath, 'utf8'))
+      } catch (error) {
+        throw new LingARError(`官方规则正文缺失：${rule.id}`, { errorCode: 'CATALOG_INVALID', path: rule.rulePath, cause: error })
+      }
+      return {
+        id: rule.id,
+        title: firstHeading(content) ?? rule.id,
+        description: rule.description,
+        globs: rule.globs,
+        content,
+        source: `${rule.id}@${catalog.version}`,
+        custom: false,
+      }
+    }))
   }))
+  const official = officialGroups.flat()
   const custom = await loadCustomRules(projectRoot, config.customRulesDir)
   const byTopic = new Map<string, RuleSource>()
   for (const rule of official) byTopic.set(topicKey(rule.id), rule)
@@ -66,7 +69,7 @@ async function parseCustomRule(root: string, file: string): Promise<RuleSource> 
   }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/u.test(path.basename(relative))) throw new LingARError('自定义规则文件名必须为 kebab-case', { errorCode: 'CUSTOM_PATH', path: relative })
   const expectedPrefix = customIdPrefix(relative)
-  if (!metadata.id.startsWith(`${expectedPrefix}.`)) throw new LingARError(`规则 ID 必须匹配目录前缀 ${expectedPrefix}`, { errorCode: 'CUSTOM_ID_PATH', path: relative })
+  if (metadata.id !== expectedPrefix && !metadata.id.startsWith(`${expectedPrefix}.`)) throw new LingARError(`规则 ID 必须匹配目录前缀 ${expectedPrefix}`, { errorCode: 'CUSTOM_ID_PATH', path: relative })
   for (const glob of metadata.globs) {
     if (path.isAbsolute(glob) || glob.split(/[\\/]/).includes('..')) throw new LingARError('自定义规则 glob 不得为绝对路径或逃逸项目根', { errorCode: 'CUSTOM_GLOB', path: relative })
   }
@@ -110,7 +113,7 @@ function firstHeading(content: string): string | undefined {
 }
 
 function topicKey(id: string): string {
-  return id.replace(/^custom\./u, '').split('.').at(-1)!
+  return id.replace(/^custom\./u, '')
 }
 
 function compareRules(a: RuleSource, b: RuleSource): number {

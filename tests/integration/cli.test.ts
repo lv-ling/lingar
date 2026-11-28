@@ -8,9 +8,25 @@ import { sha256 } from '../../src/manifest/manifest.js'
 
 const rootDirectory = path.resolve(import.meta.dirname, '../..')
 const cli = path.join(rootDirectory, 'src/cli.ts')
+const tsxLoader = import.meta.resolve('tsx')
 
 function run(project: string, args: string[]) {
-  return spawnSync(process.execPath, ['--import', 'tsx', cli, ...args, '--cwd', project], { cwd: rootDirectory, encoding: 'utf8' })
+  return spawnSync(process.execPath, ['--import', tsxLoader, cli, ...args, '--cwd', project], { cwd: rootDirectory, encoding: 'utf8' })
+}
+
+function runRaw(args: string[], options: { cwd?: string; globalHome?: string } = {}) {
+  return spawnSync(process.execPath, ['--import', tsxLoader, cli, ...args], {
+    cwd: options.cwd ?? rootDirectory,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ...(options.globalHome === undefined ? {} : { LINGAR_GLOBAL_HOME: options.globalHome }),
+    },
+  })
+}
+
+function runGlobal(globalHome: string, args: string[], cwd?: string) {
+  return runRaw(args, { globalHome, ...(cwd === undefined ? {} : { cwd }) })
 }
 
 test('non-interactive init requires dependency and write authorization', async () => {
@@ -287,4 +303,164 @@ test('v1.3 to v1.4 lingar update migrates redis and openapi split rules transact
   assert.ok(manifest.resolvedModules.includes('backend.openapi'))
   assert.equal(run(project, ['diff']).status, 0)
   assert.equal(run(project, ['doctor']).status, 0)
+})
+
+test('short flags -h and -v work and document -g, --global', async () => {
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-short-flags-'))
+  const helpResult = runGlobal(globalHome, ['-h'])
+  assert.equal(helpResult.status, 0)
+  assert.match(helpResult.stdout, /-g, --global/u)
+
+  const versionResult = runGlobal(globalHome, ['-v'])
+  assert.equal(versionResult.status, 0)
+  assert.equal(versionResult.stdout.trim(), '1.0.0')
+})
+
+test('global mode (-g / --global) supports full lifecycle across all 5 agents and preserves unmanaged user blocks', async () => {
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-global-lifecycle-'))
+  await mkdir(path.join(globalHome, '.codex'), { recursive: true })
+  await mkdir(path.join(globalHome, '.claude'), { recursive: true })
+  await writeFile(path.join(globalHome, '.codex/AGENTS.md'), '# Global Codex user preferences\n')
+  await writeFile(path.join(globalHome, '.claude/CLAUDE.md'), '# Global Claude user preferences\n')
+
+  const init = runGlobal(globalHome, ['init', '-g', '--common', '--agents', 'cursor,codex,claude,qoder,vscode', '--yes'])
+  assert.equal(init.status, 0, init.stderr)
+
+  const configYaml = await readFile(path.join(globalHome, '.lingar/lingar.config.yaml'), 'utf8')
+  assert.match(configYaml, /^version: 1\nscope: global\n/u)
+  const manifest = JSON.parse(await readFile(path.join(globalHome, '.lingar/manifest.json'), 'utf8')) as {
+    scope?: string
+    agents: string[]
+    explicitModules: string[]
+  }
+  assert.equal(manifest.scope, 'global')
+  assert.deepEqual(manifest.explicitModules, ['common.git', 'common.security'])
+
+  const cursorSkill = await readFile(path.join(globalHome, '.cursor/skills/lingar-common-security/SKILL.md'), 'utf8')
+  assert.match(cursorSkill, /^---\nname: "lingar-common-security"\ndescription: ".*（适用范围：\*\*\/\*）"\n---\n\n# 跨栈安全基线规则/u)
+  await access(path.join(globalHome, '.cursor/skills/lingar-common-git/SKILL.md'))
+
+  const codexAgents = await readFile(path.join(globalHome, '.codex/AGENTS.md'), 'utf8')
+  assert.match(codexAgents, /# Global Codex user preferences/u)
+  assert.match(codexAgents, /~\/\.lingar\/rules\/codex\/lingar-common-security\.md/u)
+  await access(path.join(globalHome, '.lingar/rules/codex/lingar-common-security.md'))
+
+  const claudeRoot = await readFile(path.join(globalHome, '.claude/CLAUDE.md'), 'utf8')
+  assert.match(claudeRoot, /# Global Claude user preferences/u)
+  const claudeRule = await readFile(path.join(globalHome, '.claude/rules/lingar/common-security.md'), 'utf8')
+  assert.doesNotMatch(claudeRule, /^---\npaths:/u)
+
+  await access(path.join(globalHome, '.qoder/AGENTS.md'))
+  await access(path.join(globalHome, '.qoder/rules/lingar/common-security.md'))
+  await access(path.join(globalHome, '.copilot/copilot-instructions.md'))
+  await access(path.join(globalHome, '.copilot/instructions/lingar-common-security.instructions.md'))
+
+  assert.equal(runGlobal(globalHome, ['diff', '-g']).status, 0)
+  const doctor = runGlobal(globalHome, ['doctor', '-g'])
+  assert.equal(doctor.status, 0, doctor.stderr)
+  assert.match(doctor.stdout, /LingAR 全局状态健康/u)
+
+  const listBefore = runGlobal(globalHome, ['list', '-g'])
+  assert.equal(listBefore.status, 0)
+  assert.match(listBefore.stdout, /enabled\tcommon\.git/u)
+  assert.match(listBefore.stdout, /enabled\tcommon\.security/u)
+
+  assert.equal(runGlobal(globalHome, ['remove', '-g', 'git', '--yes']).status, 0)
+  await assert.rejects(access(path.join(globalHome, '.cursor/skills/lingar-common-git/SKILL.md')))
+  await assert.rejects(access(path.join(globalHome, '.cursor/skills/lingar-common-git')))
+  assert.equal(runGlobal(globalHome, ['add', '-g', 'common.git', '--yes']).status, 0)
+  await access(path.join(globalHome, '.cursor/skills/lingar-common-git/SKILL.md'))
+
+  const customDir = path.join(globalHome, '.lingar/rules/custom/common')
+  await mkdir(customDir, { recursive: true })
+  await writeFile(
+    path.join(customDir, 'audit.md'),
+    '---\nid: custom.common.audit\ntitle: 全局审计约定\ndescription: 个人全局审计规则\nglobs:\n  - "**/*"\n---\n# 全局审计约定\n\n不在日志中输出个人令牌。\n',
+  )
+  assert.equal(runGlobal(globalHome, ['target', 'sync', '-g', '--yes']).status, 0)
+  await access(path.join(globalHome, '.cursor/skills/lingar-custom-common-audit/SKILL.md'))
+
+  const removeCodex = runGlobal(globalHome, ['target', 'remove', '-g', 'codex', '--yes'])
+  assert.equal(removeCodex.status, 0, removeCodex.stderr)
+  const codexAfterRemove = await readFile(path.join(globalHome, '.codex/AGENTS.md'), 'utf8')
+  assert.equal(codexAfterRemove.trim(), '# Global Codex user preferences')
+  await assert.rejects(access(path.join(globalHome, '.lingar/rules/codex/lingar-common-security.md')))
+
+  const removeClaude = runGlobal(globalHome, ['target', 'remove', '-g', 'claude', '--yes'])
+  assert.equal(removeClaude.status, 0, removeClaude.stderr)
+  const claudeAfterRemove = await readFile(path.join(globalHome, '.claude/CLAUDE.md'), 'utf8')
+  assert.equal(claudeAfterRemove.trim(), '# Global Claude user preferences')
+  await assert.rejects(access(path.join(globalHome, '.claude/rules/lingar/common-security.md')))
+
+  const manifestPath = path.join(globalHome, '.lingar/manifest.json')
+  const outdatedManifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
+  outdatedManifest.catalog.version = '1.3.0'
+  await writeFile(manifestPath, `${JSON.stringify(outdatedManifest, null, 2)}\n`)
+  assert.equal(runGlobal(globalHome, ['target', 'sync', '-g', '--yes']).status, 2)
+  const updated = runGlobal(globalHome, ['update', '--global', '--yes', '--force'])
+  assert.equal(updated.status, 0, updated.stderr)
+  assert.equal(runGlobal(globalHome, ['diff', '--global']).status, 0)
+  assert.equal(runGlobal(globalHome, ['doctor', '--global']).status, 0)
+})
+
+test('global --agents auto inspects global agent dot-directories', async () => {
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-global-auto-'))
+  await Promise.all(
+    ['.cursor', '.codex', '.claude', '.qoder', '.copilot'].map((dir) => mkdir(path.join(globalHome, dir), { recursive: true })),
+  )
+  const init = runGlobal(globalHome, ['init', '-g', '--common', '--agents', 'auto', '--yes'])
+  assert.equal(init.status, 0, init.stderr)
+  const targetList = runGlobal(globalHome, ['target', 'list', '-g'])
+  assert.equal(targetList.status, 0)
+  for (const agent of ['cursor', 'codex', 'claude', 'qoder', 'vscode']) {
+    assert.match(targetList.stdout, new RegExp(`enabled\\t${agent}`, 'u'))
+  }
+})
+
+test('global conflict and isolation checks protect disk and prevent cross-scope misuse', async () => {
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-global-isolated-'))
+  const project = await mkdtemp(path.join(tmpdir(), 'lingar-project-isolated-'))
+
+  const cwdConflict = runRaw(['init', '-g', '--cwd', project, '--common', '--agents', 'cursor', '--yes'], { globalHome })
+  assert.equal(cwdConflict.status, 1)
+  assert.match(cwdConflict.stderr, /ARGUMENT_CONFLICT/u)
+  assert.match(cwdConflict.stderr, /--global 与 --cwd 不能同时使用/u)
+  await assert.rejects(access(path.join(project, '.lingar')))
+  await assert.rejects(access(path.join(globalHome, '.lingar')))
+
+  const feRootConflict = runGlobal(globalHome, ['init', '-g', '--frontend', '--frontend-root', 'apps/web', '--agents', 'cursor', '--with-deps', '--yes'])
+  assert.equal(feRootConflict.status, 1)
+  assert.match(feRootConflict.stderr, /ARGUMENT_INVALID/u)
+  await assert.rejects(access(path.join(globalHome, '.lingar')))
+
+  const beRootConflict = runGlobal(globalHome, ['init', '--global', '--backend', '--backend-root', 'services/order', '--agents', 'cursor', '--with-deps', '--yes'])
+  assert.equal(beRootConflict.status, 1)
+  assert.match(beRootConflict.stderr, /ARGUMENT_INVALID/u)
+  await assert.rejects(access(path.join(globalHome, '.lingar')))
+
+  // Initialize project locally and global home separately, verifying mutual isolation
+  assert.equal(run(project, ['init', '--frontend', '--agents', 'cursor', '--with-deps', '--yes']).status, 0)
+  assert.equal(runGlobal(globalHome, ['init', '-g', '--common', '--agents', 'claude,codex,cursor', '--yes'], project).status, 0)
+
+  await assert.rejects(access(path.join(project, '.cursor/skills')))
+  await assert.rejects(access(path.join(globalHome, '.cursor/rules')))
+  assert.equal(run(project, ['doctor']).status, 0)
+  assert.equal(runGlobal(globalHome, ['doctor', '-g'], project).status, 0)
+
+  // Scope mismatch guards when pointing --cwd at globalHome or LINGAR_GLOBAL_HOME at project
+  const accidentalCwdOnGlobal = run(globalHome, ['list'])
+  assert.equal(accidentalCwdOnGlobal.status, 1)
+  assert.match(accidentalCwdOnGlobal.stderr, /CONFIG_INVALID/u)
+
+  const accidentalInitOnGlobal = run(globalHome, ['init', '--common', '--agents', 'cursor', '--yes'])
+  assert.equal(accidentalInitOnGlobal.status, 1)
+  assert.match(accidentalInitOnGlobal.stderr, /CONFIG_INVALID/u)
+
+  const accidentalGlobalOnProject = runGlobal(project, ['diff', '-g'])
+  assert.equal(accidentalGlobalOnProject.status, 1)
+  assert.match(accidentalGlobalOnProject.stderr, /CONFIG_INVALID/u)
+
+  const accidentalGlobalInitOnProject = runGlobal(project, ['init', '-g', '--common', '--agents', 'cursor', '--yes'])
+  assert.equal(accidentalGlobalInitOnProject.status, 1)
+  assert.match(accidentalGlobalInitOnProject.stderr, /CONFIG_INVALID/u)
 })

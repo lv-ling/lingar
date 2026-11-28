@@ -1,18 +1,20 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { baseModuleIds, catalogMap, loadCatalog, loadCatalogSync, normalizeModuleId, resolveModules } from '../catalog/catalog.js'
-import { explicitModulesFromConfig, readConfig, shortModuleName, validateConfig } from '../config/config.js'
+import { CONFIG_PATH, explicitModulesFromConfig, readConfig, shortModuleName, validateConfig } from '../config/config.js'
 import { LingARError } from '../errors.js'
 import { applyCoordination, prepareCoordination } from '../generation/coordinator.js'
 import { readManifest } from '../manifest/manifest.js'
 import { loadCustomRules } from '../rules/rules.js'
 import { formatPlan } from '../transaction/transaction.js'
-import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type LingARConfig } from '../types.js'
+import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type LingARConfig, type RuleScope } from '../types.js'
 
 export interface CommandOptions {
   cwd: string
+  global?: boolean
   yes: boolean
   withDeps: boolean
   force: boolean
@@ -21,7 +23,14 @@ export interface CommandOptions {
   positionals: string[]
 }
 
+function resolveScope(options: CommandOptions): RuleScope {
+  return options.global === true || options.flags.has('global') ? 'global' : 'project'
+}
+
 export async function runCommand(command: string, options: CommandOptions): Promise<number> {
+  if (resolveScope(options) === 'global' && (options.values.has('frontend-root') || options.values.has('backend-root'))) {
+    throw new LingARError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+  }
   if (command === 'init') return initCommand(options)
   if (command === 'add') return addCommand(options)
   if (command === 'remove') return removeCommand(options)
@@ -47,7 +56,7 @@ async function initCommand(options: CommandOptions): Promise<number> {
 async function addCommand(options: CommandOptions): Promise<number> {
   const input = options.values.get('module') ?? options.positionals[0]
   if (input === undefined) throw new LingARError('add 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
-  const config = await readConfig(options.cwd)
+  const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
   const id = inferModuleId(input, catalog, config)
   addModuleToConfig(config, id, catalog)
@@ -61,7 +70,7 @@ async function addCommand(options: CommandOptions): Promise<number> {
 async function removeCommand(options: CommandOptions): Promise<number> {
   const input = options.values.get('module') ?? options.positionals[0]
   if (input === undefined) throw new LingARError('remove 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
-  const config = await readConfig(options.cwd)
+  const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
   const id = inferModuleId(input, catalog, config)
   if (isProtectedBaseModule(id, config, catalog)) {
@@ -81,18 +90,18 @@ async function removeCommand(options: CommandOptions): Promise<number> {
 
 async function listCommand(options: CommandOptions): Promise<number> {
   const catalog = await loadCatalog()
+  const scope = resolveScope(options)
   let enabled = new Set<string>()
-  try {
-    enabled = new Set(explicitModulesFromConfig(await readConfig(options.cwd), catalog))
-  } catch (error) {
-    if (!(error instanceof LingARError) || error.errorCode !== 'CONFIG_INVALID') throw error
+  const hasConfig = await access(path.join(options.cwd, CONFIG_PATH)).then(() => true, () => false)
+  if (hasConfig) {
+    enabled = new Set(explicitModulesFromConfig(await readConfig(options.cwd, scope), catalog))
   }
   for (const module of catalog.modules) console.log(`${enabled.has(module.id) ? 'enabled' : 'available'}\t${module.id}\t${module.description}`)
   return 0
 }
 
 async function syncCommand(options: CommandOptions, update: boolean): Promise<number> {
-  const config = await readConfig(options.cwd)
+  const config = await readConfig(options.cwd, resolveScope(options))
   const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force, allowCatalogUpgrade: update })
   await authorize(prepared.plan, options)
   printResult(await applyCoordination(options.cwd, config, prepared.plan))
@@ -100,18 +109,19 @@ async function syncCommand(options: CommandOptions, update: boolean): Promise<nu
 }
 
 async function diffCommand(options: CommandOptions): Promise<number> {
-  const config = await readConfig(options.cwd)
+  const config = await readConfig(options.cwd, resolveScope(options))
   const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: true })
   console.log(formatPlan(prepared.plan))
   return prepared.plan.files.some((file) => file.action !== 'skip') ? 2 : 0
 }
 
 async function doctorCommand(options: CommandOptions): Promise<number> {
+  const scope = resolveScope(options)
   const problems: string[] = []
   try {
     const catalog = await loadCatalog()
-    const config = await readConfig(options.cwd)
-    const manifest = await readManifest(options.cwd)
+    const config = await readConfig(options.cwd, scope)
+    const manifest = await readManifest(options.cwd, scope)
     if (manifest.catalog.version !== catalog.version) problems.push(`catalog 锁 ${manifest.catalog.version} 当前不可供应`)
     await loadCustomRules(options.cwd, config.customRulesDir, catalog)
     const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: true })
@@ -121,7 +131,7 @@ async function doctorCommand(options: CommandOptions): Promise<number> {
     else throw error
   }
   if (problems.length === 0) {
-    console.log('LingAR 项目状态健康。')
+    console.log(scope === 'global' ? 'LingAR 全局状态健康。' : 'LingAR 项目状态健康。')
     return 0
   }
   console.error(problems.join('\n'))
@@ -129,9 +139,10 @@ async function doctorCommand(options: CommandOptions): Promise<number> {
 }
 
 async function targetCommand(options: CommandOptions): Promise<number> {
+  const scope = resolveScope(options)
   const subcommand = options.positionals.shift() ?? 'list'
   if (subcommand === 'list') {
-    const config = await readConfig(options.cwd)
+    const config = await readConfig(options.cwd, scope)
     for (const agent of AGENTS) console.log(`${config.agents.includes(agent) ? 'enabled' : 'available'}\t${agent}`)
     return 0
   }
@@ -140,7 +151,7 @@ async function targetCommand(options: CommandOptions): Promise<number> {
   const input = options.values.get('agent') ?? options.positionals[0]
   if (input === undefined || !AGENTS.includes(input as Agent)) throw new LingARError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
   const agent = input as Agent
-  const config = await readConfig(options.cwd)
+  const config = await readConfig(options.cwd, scope)
   if (subcommand === 'add') config.agents = [...new Set([...config.agents, agent])].sort()
   else config.agents = config.agents.filter((item) => item !== agent)
   if (config.agents.length === 0) throw new LingARError('至少保留一个目标 Agent', { errorCode: 'AGENT_REQUIRED' })
@@ -151,6 +162,7 @@ async function targetCommand(options: CommandOptions): Promise<number> {
 }
 
 export function configFromOptions(options: CommandOptions, catalog: Catalog = loadCatalogSync()): LingARConfig {
+  const scope = resolveScope(options)
   const commonFlag = options.flags.has('common')
   const frontend = options.flags.has('frontend')
   const backend = options.flags.has('backend')
@@ -164,14 +176,18 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
   const backendLanguage = resolveLanguageOption(options, 'backend-language', catalog.domains.backend)
   const backendFramework = resolveFrameworkOption(options, 'backend-framework', catalog.domains.backend, backendLanguage)
   const backendRoot = options.values.get('backend-root')
+  if (scope === 'global' && (frontendRoot !== undefined || backendRoot !== undefined)) {
+    throw new LingARError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+  }
 
   const requestedAgents = csv(options.values.get('agents'))
-  const agents = requestedAgents.length === 1 && requestedAgents[0] === 'auto' ? detectAgents(options.cwd) : requestedAgents
+  const agents = requestedAgents.length === 1 && requestedAgents[0] === 'auto' ? detectAgents(options.cwd, scope) : requestedAgents
   if (requestedAgents.includes('auto') && requestedAgents.length !== 1) throw new LingARError('--agents auto 不能与显式 Agent 混用', { errorCode: 'AGENT_UNKNOWN' })
   if (agents.length === 0 || !agents.every((agent) => AGENTS.includes(agent as Agent))) throw new LingARError('--agents 必须包含受支持目标', { errorCode: 'AGENT_UNKNOWN' })
 
   const draftContext: LingARConfig = {
     version: 1,
+    ...(scope === 'global' ? { scope: 'global' } : {}),
     ruleLanguage: 'zh-CN',
     domains: {
       ...(commonFlag ? { common: { modules: [] } } : {}),
@@ -218,6 +234,7 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
   const includeCommon = commonFlag || commonModules.length > 0
   const raw: Record<string, unknown> = {
     version: 1,
+    ...(scope === 'global' ? { scope: 'global' } : {}),
     ruleLanguage: 'zh-CN',
     domains: {
       ...(includeCommon ? { common: { modules: commonModules } } : {}),
@@ -278,13 +295,21 @@ function resolveFrameworkOption(options: CommandOptions, optionName: string, dom
   return value
 }
 
-function detectAgents(projectRoot: string): Agent[] {
+function detectAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[] {
   const detected: Agent[] = []
-  if (existsSync(path.join(projectRoot, '.cursor'))) detected.push('cursor')
-  if (existsSync(path.join(projectRoot, 'AGENTS.md'))) detected.push('codex')
-  if (existsSync(path.join(projectRoot, '.claude')) || existsSync(path.join(projectRoot, 'CLAUDE.md'))) detected.push('claude')
-  if (existsSync(path.join(projectRoot, '.qoder'))) detected.push('qoder')
-  if (existsSync(path.join(projectRoot, '.github/copilot-instructions.md')) || existsSync(path.join(projectRoot, '.github/instructions'))) detected.push('vscode')
+  if (scope === 'global') {
+    if (existsSync(path.join(projectRoot, '.cursor'))) detected.push('cursor')
+    if (existsSync(path.join(projectRoot, '.codex'))) detected.push('codex')
+    if (existsSync(path.join(projectRoot, '.claude'))) detected.push('claude')
+    if (existsSync(path.join(projectRoot, '.qoder'))) detected.push('qoder')
+    if (existsSync(path.join(projectRoot, '.copilot'))) detected.push('vscode')
+  } else {
+    if (existsSync(path.join(projectRoot, '.cursor'))) detected.push('cursor')
+    if (existsSync(path.join(projectRoot, 'AGENTS.md'))) detected.push('codex')
+    if (existsSync(path.join(projectRoot, '.claude')) || existsSync(path.join(projectRoot, 'CLAUDE.md'))) detected.push('claude')
+    if (existsSync(path.join(projectRoot, '.qoder'))) detected.push('qoder')
+    if (existsSync(path.join(projectRoot, '.github/copilot-instructions.md')) || existsSync(path.join(projectRoot, '.github/instructions'))) detected.push('vscode')
+  }
   if (detected.length === 0) throw new LingARError('未检测到 Agent 痕迹；请显式提供 --agents', { errorCode: 'AGENT_AUTO_EMPTY' })
   return detected
 }
@@ -298,7 +323,7 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
     const domains = csv(await rl.question('选择领域（common,frontend,backend）：'))
     const modules = csv(await rl.question('选择附加模块（逗号分隔，可空）：'))
     const agents = csv(await rl.question(`选择 Agent（${AGENTS.join(',')}）：`))
-    options.flags = new Set(domains)
+    for (const domain of domains) options.flags.add(domain)
     options.values.set('modules', modules.join(','))
     options.values.set('agents', agents.join(','))
     return configFromOptions(options, catalog)

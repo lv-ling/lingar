@@ -1,6 +1,18 @@
 import { access, stat } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { LingARError } from '../errors.js'
+
+export async function resolveGlobalRoot(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const envHome = env.LINGAR_GLOBAL_HOME?.trim()
+  const home = envHome !== undefined && envHome.length > 0 ? path.resolve(envHome) : path.resolve(os.homedir())
+  try {
+    if (!(await stat(home)).isDirectory()) throw new Error('not a directory')
+  } catch (error) {
+    throw new LingARError(`全局用户目录不可访问：${home}`, { errorCode: 'GLOBAL_ROOT_INVALID', path: home, cause: error })
+  }
+  return home
+}
 
 export async function resolveProjectRoot(cwdOption?: string): Promise<string> {
   const start = path.resolve(cwdOption ?? process.cwd())

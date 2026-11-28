@@ -2,21 +2,35 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse, stringify } from 'yaml'
 import { LingARError } from '../errors.js'
-import { AGENTS, type Agent, type Catalog, type CommonSelection, type DomainSelection, type LingARConfig } from '../types.js'
+import { AGENTS, type Agent, type Catalog, type CommonSelection, type DomainSelection, type LingARConfig, type RuleScope } from '../types.js'
 import { loadCatalog, loadCatalogSync, normalizeModuleId } from '../catalog/catalog.js'
 import { assertNoSymlinkAncestors } from './safePath.js'
 
 export const CONFIG_PATH = '.lingar/lingar.config.yaml'
 
-export async function readConfig(projectRoot: string): Promise<LingARConfig> {
+export async function readConfig(projectRoot: string, expectedScope: RuleScope = 'project'): Promise<LingARConfig> {
   const configPath = path.join(projectRoot, CONFIG_PATH)
   try {
     await assertNoSymlinkAncestors(projectRoot, CONFIG_PATH)
     const catalog = await loadCatalog()
-    return validateConfig(parse(await readFile(configPath, 'utf8')) as unknown, catalog)
+    const config = validateConfig(parse(await readFile(configPath, 'utf8')) as unknown, catalog)
+    assertConfigScope(config, expectedScope)
+    return config
   } catch (error) {
     if (error instanceof LingARError) throw error
     throw new LingARError('无法读取或解析 LingAR 配置', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH, cause: error })
+  }
+}
+
+export function assertConfigScope(config: Pick<LingARConfig, 'scope'>, expectedScope: RuleScope): void {
+  const actualScope: RuleScope = config.scope ?? 'project'
+  if (actualScope !== expectedScope) {
+    throw new LingARError(
+      expectedScope === 'global'
+        ? '目标目录的配置属于项目作用域，不能使用 --global 操作'
+        : '目标目录的配置属于全局作用域（scope: global），请使用 --global (-g) 操作',
+      { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH },
+    )
   }
 }
 
@@ -24,12 +38,19 @@ export function validateConfig(value: unknown, catalog: Catalog = loadCatalogSyn
   if (!isRecord(value) || value.version !== 1 || value.ruleLanguage !== 'zh-CN' || !isRecord(value.domains)) {
     throw new LingARError('配置必须使用 version: 1、ruleLanguage: zh-CN 和 domains', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
   }
-  assertKnownKeys(value, ['version', 'ruleLanguage', 'domains', 'agents', 'customRulesDir'], '配置')
+  assertKnownKeys(value, ['version', 'scope', 'ruleLanguage', 'domains', 'agents', 'customRulesDir'], '配置')
+  if (value.scope !== undefined && value.scope !== 'project' && value.scope !== 'global') {
+    throw new LingARError('配置 scope 只能为 project 或 global', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
+  }
+  const scope = value.scope as RuleScope | undefined
   assertKnownKeys(value.domains, ['common', 'frontend', 'backend'], 'domains')
   const domains: LingARConfig['domains'] = {}
   if (value.domains.common !== undefined) domains.common = validateCommon(value.domains.common, catalog)
   if (value.domains.frontend !== undefined) domains.frontend = validateDomain(value.domains.frontend, 'frontend', catalog)
   if (value.domains.backend !== undefined) domains.backend = validateDomain(value.domains.backend, 'backend', catalog)
+  if (scope === 'global' && (domains.frontend?.root !== undefined || domains.backend?.root !== undefined)) {
+    throw new LingARError('全局配置不支持 domains.<domain>.root 子目录范围', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
+  }
   if (domains.common === undefined && domains.frontend === undefined && domains.backend === undefined) {
     throw new LingARError('至少选择 common、frontend 或 backend 之一', { errorCode: 'CONFIG_INVALID' })
   }
@@ -44,6 +65,7 @@ export function validateConfig(value: unknown, catalog: Catalog = loadCatalogSyn
   }
   return {
     version: 1,
+    ...(scope === undefined ? {} : { scope }),
     ruleLanguage: 'zh-CN',
     domains,
     agents: [...new Set(value.agents as Agent[])].sort(),

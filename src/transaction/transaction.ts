@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { extractManagedBlock, mergeManagedBlock, removeManagedBlock } from '../adapters/adapters.js'
 import { LingARError } from '../errors.js'
@@ -130,8 +130,27 @@ function assertHash(filePath: string, content: string | undefined, expected: str
 async function applyOperation(projectRoot: string, operation: Operation): Promise<void> {
   await assertNoSymlinkAncestors(projectRoot, operation.path)
   const target = safeTarget(projectRoot, operation.path)
-  if (operation.action === 'delete' && (operation.content === undefined || operation.content.length === 0)) await rm(target, { force: true })
-  else if (operation.content !== undefined) await atomicWrite(target, operation.content)
+  if (operation.action === 'delete' && (operation.content === undefined || operation.content.length === 0)) {
+    await rm(target, { force: true })
+    await pruneEmptyDirectories(projectRoot, path.dirname(target))
+  } else if (operation.content !== undefined) {
+    await atomicWrite(target, operation.content)
+  }
+}
+
+async function pruneEmptyDirectories(projectRoot: string, startDirectory: string): Promise<void> {
+  const root = path.resolve(projectRoot)
+  let current = path.resolve(startDirectory)
+  while (current !== root && path.dirname(current) !== root) {
+    const relative = path.relative(root, current)
+    if (relative.startsWith('..') || path.isAbsolute(relative)) return
+    try {
+      await rmdir(current)
+      current = path.dirname(current)
+    } catch {
+      return
+    }
+  }
 }
 
 async function atomicWrite(target: string, content: string): Promise<void> {

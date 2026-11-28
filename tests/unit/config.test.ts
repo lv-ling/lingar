@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { loadCatalogSync, validateCatalog } from '../../src/catalog/catalog.js'
-import { addModuleToConfig, inferModuleId, removeModuleFromConfig } from '../../src/commands/commands.js'
-import { explicitModulesFromConfig, serializeConfig, validateConfig } from '../../src/config/config.js'
+import { addModuleToConfig, configFromOptions, inferModuleId, removeModuleFromConfig } from '../../src/commands/commands.js'
+import { assertConfigScope, explicitModulesFromConfig, serializeConfig, validateConfig } from '../../src/config/config.js'
+import { resolveGlobalRoot } from '../../src/config/projectRoot.js'
+import { LingARError } from '../../src/errors.js'
 
 test('config normalizes common, agents, modules and canonical explicit IDs', () => {
   const config = validateConfig({
@@ -172,4 +177,58 @@ test('config rejects escaping customRulesDir and unsafe domain root paths', () =
       customRulesDir: '.lingar/rules/custom',
     }))
   }
+})
+
+test('global scope config serializes scope: global, rejects domain root, and guards scope mismatches', async () => {
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-global-unit-'))
+  assert.equal(await resolveGlobalRoot({ LINGAR_GLOBAL_HOME: globalHome }), path.resolve(globalHome))
+
+  const globalConfig = configFromOptions({
+    cwd: globalHome,
+    global: true,
+    yes: true,
+    withDeps: false,
+    force: false,
+    values: new Map([['agents', 'cursor,claude,codex']]),
+    flags: new Set(['global', 'common']),
+    positionals: [],
+  })
+  assert.equal(globalConfig.scope, 'global')
+  assert.deepEqual(globalConfig.domains.common?.modules, ['git', 'security'])
+  assert.match(serializeConfig(globalConfig), /^version: 1\nscope: global\n/u)
+
+  assert.throws(
+    () => validateConfig({
+      version: 1,
+      scope: 'global',
+      ruleLanguage: 'zh-CN',
+      domains: { frontend: { language: 'typescript', root: 'apps/web', modules: [] } },
+      agents: ['cursor'],
+      customRulesDir: '.lingar/rules/custom',
+    }),
+    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+  )
+
+  assert.throws(
+    () => configFromOptions({
+      cwd: globalHome,
+      global: true,
+      yes: true,
+      withDeps: false,
+      force: false,
+      values: new Map([['agents', 'cursor'], ['backend-root', 'services/order']]),
+      flags: new Set(['global', 'backend']),
+      positionals: [],
+    }),
+    (error: unknown) => error instanceof LingARError && error.errorCode === 'ARGUMENT_INVALID',
+  )
+
+  assert.throws(
+    () => assertConfigScope({ scope: 'global' }, 'project'),
+    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+  )
+  assert.throws(
+    () => assertConfigScope({}, 'global'),
+    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+  )
 })

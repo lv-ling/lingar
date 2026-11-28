@@ -2,6 +2,7 @@ export const AGENTS = ['cursor', 'codex', 'claude', 'qoder', 'vscode'] as const
 
 export type Agent = (typeof AGENTS)[number]
 export type FileKind = 'exclusive' | 'managed-block'
+export type RuleScope = 'project' | 'global'
 
 export interface CommonSelection {
   modules: string[]
@@ -16,6 +17,7 @@ export interface DomainSelection {
 
 export interface LingARConfig {
   version: 1
+  scope?: RuleScope
   ruleLanguage: 'zh-CN'
   domains: {
     common?: CommonSelection
@@ -103,6 +105,7 @@ export interface ManifestFile {
 
 export interface Manifest {
   schemaVersion: 1
+  scope?: RuleScope
   generator: { name: 'lingar'; version: string }
   catalog: { version: string }
   explicitModules: string[]

@@ -22,7 +22,7 @@
 | Agent 独占产物 | LingAR | 未漂移时替换；漂移后须展示差异并授权 |
 | 共享文件受管区块 | LingAR 与用户 | LingAR 只更新区块；区块外内容逐字节保留 |
 
-所有配置路径、manifest 路径、领域 `root`、规则 glob 和生成目标均以解析后的项目根为边界。任何绝对路径、`..` 逃逸、符号链接逃逸或写入允许目标之外的候选都在提交前失败。
+所有配置路径、manifest 路径、领域 `root`、规则 glob 和生成目标均以解析后的作用域根（项目根或 `--global` 下的用户主目录 `<globalRoot>`，支持 `LINGAR_GLOBAL_HOME` 覆盖 `os.homedir()`）为边界。任何绝对路径、`..` 逃逸、符号链接逃逸、跨作用域混用（`scope` 不一致）或写入允许目标之外的候选都在提交前失败。
 
 ## 3. 目录结构
 
@@ -89,10 +89,32 @@ target-project/
 └── .github/copilot-instructions.md # 启用 GitHub Copilot 时生成受管区块
 ```
 
+### 3.3 `lingar init -g` 后的用户全局目录（`<globalRoot>`，默认 `~`）
+
+```text
+~/
+├── .lingar/
+│   ├── lingar.config.yaml    # scope: global
+│   ├── manifest.json         # "scope": "global"
+│   ├── rules/
+│   │   ├── custom/           # 全局自定义规则（~/.lingar/rules/custom/）
+│   │   └── codex/            # 启用 Codex 时生成详细规则
+│   └── backups/              # 全局事务备份与 operation.json
+├── .cursor/skills/lingar-*/SKILL.md        # 启用 Cursor 时生成全局 Agent Skills
+├── .codex/AGENTS.md                        # 启用 Codex 时生成受管路由区块
+├── .claude/CLAUDE.md                       # 启用 Claude Code 时生成受管区块
+├── .claude/rules/lingar/                   # 启用 Claude Code 时生成
+├── .qoder/AGENTS.md                        # 启用 Qoder 时生成受管区块
+├── .qoder/rules/lingar/                    # 启用 Qoder 时生成
+├── .copilot/copilot-instructions.md        # 启用 GitHub Copilot 时生成受管区块
+└── .copilot/instructions/                  # 启用 GitHub Copilot 时生成
+```
+
 ## 4. `.lingar/lingar.config.yaml` 契约
 
 ```yaml
 version: 1
+scope: project # 可选：project（默认，项目模式省略以保持兼容）| global（-g/--global 模式写入）
 ruleLanguage: zh-CN
 domains:
   common:
@@ -111,12 +133,12 @@ agents: [cursor, codex, claude, qoder, vscode]
 customRulesDir: .lingar/rules/custom
 ```
 
-- `version` 必须为整数 `1`；`ruleLanguage` 当前只接受 `zh-CN`。
-- `domains` 至少包含 `common`、`frontend` 或 `backend` 之一（仅包含 `common` 时至少启用一个模块）。
+- `version` 必须为整数 `1`；`scope` 可选（`project` 或 `global`，省略时等价于 `project`；`--global` 模式固定写入 `scope: global`，且与项目作用域严格隔离，跨作用域读取或写入均以 `CONFIG_INVALID` 拒绝）；`ruleLanguage` 当前只接受 `zh-CN`。
+- `domains` 至少包含 `common`、`frontend` 或 `backend` 之一（仅包含 `common` 时至少启用一个模块，支持无 `--frontend`/`--backend` 的纯 `common` 初始化）。
 - `domains.frontend` 与 `domains.backend` 的受支持 `language` 和可选 `framework` 由 `catalog.json` 的 `domains` 元数据驱动校验，不在代码中硬编码固定技术名：
   - `framework` 可选：省略或设为 `none`（CLI `--frontend-framework none` / `--backend-framework none`）时，仅启用对应语言基础模块（如 `frontend.typescript` 或 `backend.java`），不强制启用框架模块。
   - CLI `init` 在未显式传入 `--frontend-framework` / `--backend-framework` 时，默认采用 `catalog.domains.<domain>.defaultFramework`（当前为 `vue` 与 `spring-boot`）。
-  - `root` 可选：必须是不含 `..`、`.`、反斜杠或前导 `/` 的安全项目内相对 POSIX 路径（如 `apps/web`、`services/order`）。设置后，该领域所有官方模块的 `globs` 在规则解析阶段自动加前缀 `${root}/...`；`common.*` 与用户自定义规则保持各自声明的 `globs`。
+  - `root` 可选（仅限 `scope: project`）：必须是不含 `..`、`.`、反斜杠或前导 `/` 的安全项目内相对 POSIX 路径（如 `apps/web`、`services/order`）。全局模式（`--global` / `scope: global`）不支持 `--frontend-root`、`--backend-root` 或 `domains.<domain>.root`。设置后，该领域所有官方模块的 `globs` 在规则解析阶段自动加前缀 `${root}/...`；`common.*` 与用户自定义规则保持各自声明的 `globs`。
 - `modules` 保存显式选择的模块标识（支持领域内无歧义短名称；若后端同时存在跨语言共享模块 `backend.redis` 与语言绑定模块 `backend.java.redis`，短名 `redis` 绑定到当前语言的 `backend.java.redis`，显式写 `backend.redis` 则只选跨语言共享层）。
 - `agents` 是去重、稳定排序的目标短名称，至少一项。
 - `customRulesDir` 必须是项目根内的相对路径，默认 `.lingar/rules/custom`。
@@ -166,7 +188,7 @@ customRulesDir: .lingar/rules/custom
 }
 ```
 
-manifest 字段定义、SHA-256 归一化算法与多目标共享受管区块所有权保持稳定不变。
+manifest 字段定义（可选 `scope?: 'project' | 'global'`，全局模式写入 `"scope": "global"`，项目模式省略以保持向后兼容）、SHA-256 归一化算法与多目标共享受管区块所有权保持稳定不变。
 
 ## 8. 依赖解析、命令状态转换与文件事务
 
@@ -178,6 +200,8 @@ manifest 字段定义、SHA-256 归一化算法与多目标共享受管区块所
 
 ## 9. Agent 适配矩阵
 
+### 9.1 项目作用域（`scope: project`，默认）
+
 | Agent | 通用入口 | 领域输出 | 作用域机制 | 关键约定 |
 | --- | --- | --- | --- | --- |
 | Cursor | `.cursor/rules/lingar-common-*.mdc` | `.cursor/rules/lingar-*.mdc` | `globs`、`description`、`alwaysApply` | 仅 `common.*` 与 `custom.common.*` 设 `alwaysApply: true`，其余为 `false` |
@@ -185,6 +209,18 @@ manifest 字段定义、SHA-256 归一化算法与多目标共享受管区块所
 | Claude Code | 根 `CLAUDE.md` 受管区块 | `.claude/rules/lingar/*.md` | 全局无 frontmatter 或文件范围 `paths` | 若 `globs` 为全局 `["**/*"]`（如 `common.*`）则省略 `paths:` 作为项目全局规则加载；文件范围规则保留 `paths:` |
 | Qoder | 根 `AGENTS.md` 共享受管区块 | `.qoder/rules/lingar/*.md` | `type: specific-files` + `files` | 生成前校验活跃规则总字符数不超过 100,000 |
 | VS Code/GitHub Copilot | `.github/copilot-instructions.md` 受管区块 | `.github/instructions/lingar-*.instructions.md` | `applyTo` | 不依赖外部绝对路径 |
+
+### 9.2 用户全局作用域（`scope: global`，`-g` / `--global`，相对 `<globalRoot>` / `~`）
+
+| Agent | 全局入口 | 全局规则产物 | 作用域机制 | 关键约定 |
+| --- | --- | --- | --- | --- |
+| Cursor | — | `.cursor/skills/lingar-<slug>/SKILL.md` | Agent Skills `name` + `description`（含适用范围） | Cursor 不加载 `~/.cursor/rules/*.mdc`，原生发现 `~/.cursor/skills/<skill-name>/SKILL.md` |
+| Codex | `.codex/AGENTS.md` 受管区块 | `.lingar/rules/codex/lingar-*.md` | 路由指向 `~/.lingar/rules/codex/lingar-*.md` | 保持 32 KiB 上限以内，任意工作目录可读取详细正文 |
+| Claude Code | `.claude/CLAUDE.md` 受管区块 | `.claude/rules/lingar/*.md` | 全局无 frontmatter 或文件范围 `paths` | 与项目模式一致：`["**/*"]` 省略 `paths:`，文件范围保留 `paths:` |
+| Qoder | `.qoder/AGENTS.md` 受管区块 | `.qoder/rules/lingar/*.md` | `type: specific-files` + `files` | 独立于 `.codex/AGENTS.md`，遵守 100,000 字符上限 |
+| VS Code/GitHub Copilot | `.copilot/copilot-instructions.md` 受管区块 | `.copilot/instructions/lingar-*.instructions.md` | `applyTo` | VS Code IDE 用户需配置 `"chat.instructionsFilesLocations": { "~/.copilot/instructions": true }` |
+
+`--agents auto` 在全局模式下检测 `<globalRoot>` 下的 `.cursor`、`.codex`、`.claude`、`.qoder`、`.copilot` 目录。
 
 ## 10. 错误类别和确定性要求
 

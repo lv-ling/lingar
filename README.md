@@ -1,6 +1,6 @@
 # LingAR
 
-LingAR 按项目选择技术规则（当前规则目录 `v1.4.0`，共 24 个模块 / 57 份聚焦规则），并为 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 生成可重建的项目内适配文件。
+LingAR 按需选择技术规则（当前规则目录 `v1.4.0`，共 24 个模块 / 57 份聚焦规则），并为 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 生成可重建的项目级或用户级全局（`--global` / `-g`）适配文件。
 
 ## 开发
 
@@ -27,6 +27,8 @@ npm start -- --help
 
 ## 使用
 
+### 项目级模式（默认 / `--cwd`）
+
 ```bash
 npx lingar --help
 npx lingar init --common --frontend --backend --modules frontend.vue-router,backend.java.mybatis-plus --agents cursor,codex --with-deps --yes
@@ -42,6 +44,30 @@ npx lingar update --yes
 npx lingar diff
 npx lingar doctor
 ```
+
+### 用户级全局模式（`-g` / `--global`）
+
+在任意命令后添加 `-g` 或 `--global`，即可将规则安装到当前用户的全局目录（默认 `~`，测试或隔离环境可通过环境变量 `LINGAR_GLOBAL_HOME` 覆盖；不能与 `--cwd`、`--frontend-root`、`--backend-root` 同时使用）：
+
+```bash
+npx lingar init -g --common --agents cursor,codex,claude,qoder,vscode --yes
+npx lingar add -g frontend.typescript --yes
+npx lingar list -g
+npx lingar diff -g
+npx lingar doctor -g
+npx lingar target remove -g codex --yes
+npx lingar update -g --yes
+```
+
+全局模式下，LingAR 状态保存在 `~/.lingar/`（`lingar.config.yaml` 与 `manifest.json` 均标记 `scope: global`，全局自定义规则位于 `~/.lingar/rules/custom/`，备份位于 `~/.lingar/backups/`），并按各 Agent 官方用户级发现机制生成产物：
+
+| Agent | 全局入口 / 受管区块 | 全局规则产物 | 说明 |
+| --- | --- | --- | --- |
+| `claude` (Claude Code) | `~/.claude/CLAUDE.md` | `~/.claude/rules/lingar/*.md` | 通用 `**/*` 规则自动省略 `paths:` 全局生效，文件范围规则保留 `paths:` |
+| `codex` (OpenAI Codex) | `~/.codex/AGENTS.md` | `~/.lingar/rules/codex/lingar-*.md` | 受管路由使用 `~/.lingar/rules/codex/...` 路径，在任意工作目录均可按需读取 |
+| `cursor` (Cursor) | — | `~/.cursor/skills/lingar-<slug>/SKILL.md` | Cursor 不加载 `~/.cursor/rules/*.mdc`，但原生发现 `~/.cursor/skills/` 全局 Agent Skills |
+| `qoder` (Qoder) | `~/.qoder/AGENTS.md` | `~/.qoder/rules/lingar/*.md` | 独立维护 `~/.qoder/AGENTS.md` 受管区块并遵守 100,000 字符上限 |
+| `vscode` (GitHub Copilot) | `~/.copilot/copilot-instructions.md` | `~/.copilot/instructions/lingar-*.instructions.md` | VS Code IDE 用户可在设置中配置 `"chat.instructionsFilesLocations": { "~/.copilot/instructions": true }` 以加载全局路径指令 |
 
 写入命令总是先打印 `ADD/MODIFY/DELETE/SKIP` 计划。无 TTY 时，`--yes` 只确认该计划，`--with-deps` 才允许加入必需依赖；受管文件发生人工修改时还需要审查差异并显式使用 `--force`。`diff` 和 `doctor` 永不写入。
 
@@ -73,6 +99,6 @@ globs:
 
 官方 canonical Markdown 不写 Agent 专属 frontmatter；生成时 Cursor（`common.*` 自动启用 `alwaysApply: true`）、Claude Code（全局 `**/*` 规则自动省略 `paths` 限制）、Qoder、Copilot 适配器会按各自格式生成作用域元数据。项目自定义规则必须提供 `id`、`title`、`description` 和 `globs` frontmatter。
 
-支持的 Agent 名称为 `cursor`、`codex`、`claude`、`qoder`、`vscode`。`--agents auto` 只根据对应产品痕迹预选；单独存在 `.vscode/` 不会被视为已使用 GitHub Copilot。
+支持的 Agent 名称为 `cursor`、`codex`、`claude`、`qoder`、`vscode`。`--agents auto` 在项目模式下根据项目内产品痕迹预选（单独存在 `.vscode/` 不会被视为已使用 GitHub Copilot）；在 `-g`/`--global` 模式下检查 `~/.cursor`、`~/.codex`、`~/.claude`、`~/.qoder` 与 `~/.copilot`。
 
 完整产品契约见[需求说明书](需求说明书.md)，模块清单见[规则模块目录](docs/product/规则模块目录.md)，实现契约见[规则生成与 Agent 适配规格](docs/specs/规则生成与-Agent-适配规格.md)。

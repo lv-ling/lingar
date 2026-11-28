@@ -1,20 +1,22 @@
 import { LingARError } from '../errors.js'
-import type { Agent, CandidateFile, RuleSource } from '../types.js'
+import type { Agent, CandidateFile, RuleScope, RuleSource } from '../types.js'
 
 const START = '<!-- lingar:managed:start routing-v1 -->'
 const END = '<!-- lingar:managed:end routing-v1 -->'
 
-export function renderAgentFiles(agents: Agent[], rules: RuleSource[]): CandidateFile[] {
+export function renderAgentFiles(agents: Agent[], rules: RuleSource[], scope: RuleScope = 'project'): CandidateFile[] {
   const files: CandidateFile[] = []
   for (const agent of agents) {
-    if (agent === 'cursor') files.push(...renderCursor(rules))
-    if (agent === 'codex') files.push(...renderCodex(rules))
-    if (agent === 'claude') files.push(...renderClaude(rules))
-    if (agent === 'qoder') files.push(...renderQoder(rules))
-    if (agent === 'vscode') files.push(...renderCopilot(rules))
+    if (agent === 'cursor') files.push(...renderCursor(rules, scope))
+    if (agent === 'codex') files.push(...renderCodex(rules, scope))
+    if (agent === 'claude') files.push(...renderClaude(rules, scope))
+    if (agent === 'qoder') files.push(...renderQoder(rules, scope))
+    if (agent === 'vscode') files.push(...renderCopilot(rules, scope))
   }
-  const sharedOwners = agents.filter((agent): agent is 'codex' | 'qoder' => agent === 'codex' || agent === 'qoder')
-  if (sharedOwners.length > 0) files.push(renderAgentsBlock(sharedOwners, rules))
+  if (scope === 'project') {
+    const sharedOwners = agents.filter((agent): agent is 'codex' | 'qoder' => agent === 'codex' || agent === 'qoder')
+    if (sharedOwners.length > 0) files.push(renderAgentsBlock(sharedOwners, rules))
+  }
   return files.sort((a, b) => a.path.localeCompare(b.path, 'en'))
 }
 
@@ -47,7 +49,19 @@ export function removeManagedBlock(content: string): string {
   return `${content.slice(0, start).trimEnd()}\n${content.slice(end + END.length).trimStart()}`.trim()
 }
 
-function renderCursor(rules: RuleSource[]): CandidateFile[] {
+function renderCursor(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
+  if (scope === 'global') {
+    return rules.map((rule) => {
+      const skillName = `lingar-${slug(rule.id)}`
+      return {
+        path: `.cursor/skills/${skillName}/SKILL.md`,
+        kind: 'exclusive',
+        owners: ['cursor'],
+        sources: [rule.source],
+        content: `---\nname: ${yamlString(skillName)}\ndescription: ${yamlString(`${rule.description}（适用范围：${rule.globs.join(', ')}）`)}\n---\n\n${rule.content}`,
+      }
+    })
+  }
   return rules.map((rule) => ({
     path: `.cursor/rules/lingar-${slug(rule.id)}.mdc`,
     kind: 'exclusive',
@@ -57,17 +71,21 @@ function renderCursor(rules: RuleSource[]): CandidateFile[] {
   }))
 }
 
-function renderCodex(rules: RuleSource[]): CandidateFile[] {
-  return rules.map((rule) => ({
+function renderCodex(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
+  const files: CandidateFile[] = rules.map((rule) => ({
     path: `.lingar/rules/codex/lingar-${slug(rule.id)}.md`,
     kind: 'exclusive',
     owners: ['codex'],
     sources: [rule.source],
     content: rule.content,
   }))
+  if (scope === 'global') {
+    files.push(renderGlobalCodexAgentsBlock(rules))
+  }
+  return files
 }
 
-function renderClaude(rules: RuleSource[]): CandidateFile[] {
+function renderClaude(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const files: CandidateFile[] = rules.map((rule) => ({
     path: `.claude/rules/lingar/${slug(rule.id)}.md`,
     kind: 'exclusive',
@@ -77,11 +95,17 @@ function renderClaude(rules: RuleSource[]): CandidateFile[] {
       ? rule.content
       : `---\npaths:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
   }))
-  files.push({ path: 'CLAUDE.md', kind: 'managed-block', owners: ['claude'], sources: ['routing@1'], content: managedBlock('Claude Code', rules) })
+  files.push({
+    path: scope === 'global' ? '.claude/CLAUDE.md' : 'CLAUDE.md',
+    kind: 'managed-block',
+    owners: ['claude'],
+    sources: ['routing@1'],
+    content: managedBlock('Claude Code', rules, scope),
+  })
   return files
 }
 
-function renderQoder(rules: RuleSource[]): CandidateFile[] {
+function renderQoder(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const files = rules.map((rule): CandidateFile => ({
     path: `.qoder/rules/lingar/${slug(rule.id)}.md`,
     kind: 'exclusive',
@@ -91,18 +115,29 @@ function renderQoder(rules: RuleSource[]): CandidateFile[] {
   }))
   const size = files.reduce((total, file) => total + file.content.length, 0)
   if (size > 100_000) throw new LingARError('Qoder 活跃规则总字符数超过 100,000', { errorCode: 'QODER_SIZE_LIMIT' })
+  if (scope === 'global') {
+    files.push(renderGlobalQoderAgentsBlock(rules))
+  }
   return files
 }
 
-function renderCopilot(rules: RuleSource[]): CandidateFile[] {
+function renderCopilot(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
+  const instructionsDir = scope === 'global' ? '.copilot/instructions' : '.github/instructions'
+  const summaryPath = scope === 'global' ? '.copilot/copilot-instructions.md' : '.github/copilot-instructions.md'
   const files: CandidateFile[] = rules.map((rule) => ({
-    path: `.github/instructions/lingar-${slug(rule.id)}.instructions.md`,
+    path: `${instructionsDir}/lingar-${slug(rule.id)}.instructions.md`,
     kind: 'exclusive',
     owners: ['vscode'],
     sources: [rule.source],
     content: `---\napplyTo: ${yamlString(rule.globs.join(','))}\n---\n\n${rule.content}`,
   }))
-  files.push({ path: '.github/copilot-instructions.md', kind: 'managed-block', owners: ['vscode'], sources: ['routing@1'], content: managedBlock('GitHub Copilot', rules) })
+  files.push({
+    path: summaryPath,
+    kind: 'managed-block',
+    owners: ['vscode'],
+    sources: ['routing@1'],
+    content: managedBlock('GitHub Copilot', rules, scope),
+  })
   return files
 }
 
@@ -132,8 +167,61 @@ function renderAgentsBlock(owners: ('codex' | 'qoder')[], rules: RuleSource[]): 
   return { path: 'AGENTS.md', kind: 'managed-block', owners, sources: rules.map((rule) => rule.source), content }
 }
 
-function managedBlock(target: string, rules: RuleSource[]): string {
-  const lines = [START, `# LingAR 路由（${target}）`, '', '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。', '']
+function renderGlobalCodexAgentsBlock(rules: RuleSource[]): CandidateFile {
+  const lines = [
+    START,
+    '# LingAR 路由（Codex）',
+    '',
+    '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。',
+    '',
+    'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `~/.lingar/rules/codex/` 文件。',
+    '',
+  ]
+  for (const rule of rules) {
+    lines.push(
+      `## ${rule.title}`,
+      '',
+      `适用：${rule.globs.join(', ')}`,
+      '',
+      `Codex 规则：~/.lingar/rules/codex/lingar-${slug(rule.id)}.md`,
+      '',
+    )
+  }
+  lines.push(END, '')
+  const content = lines.join('\n')
+  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new LingARError('全局 .codex/AGENTS.md LingAR 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
+  return { path: '.codex/AGENTS.md', kind: 'managed-block', owners: ['codex'], sources: rules.map((rule) => rule.source), content }
+}
+
+function renderGlobalQoderAgentsBlock(rules: RuleSource[]): CandidateFile {
+  const lines = [
+    START,
+    '# LingAR 路由（Qoder）',
+    '',
+    '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。',
+    '',
+    'Qoder 详细规则位于 `~/.qoder/rules/lingar/`，由其文件作用域机制加载。',
+    '',
+  ]
+  for (const rule of rules) {
+    lines.push(
+      `## ${rule.title}`,
+      '',
+      `适用：${rule.globs.join(', ')}`,
+      '',
+      `Qoder 规则：~/.qoder/rules/lingar/${slug(rule.id)}.md`,
+      '',
+    )
+  }
+  lines.push(END, '')
+  return { path: '.qoder/AGENTS.md', kind: 'managed-block', owners: ['qoder'], sources: rules.map((rule) => rule.source), content: lines.join('\n') }
+}
+
+function managedBlock(target: string, rules: RuleSource[], scope: RuleScope = 'project'): string {
+  const summary = scope === 'global'
+    ? '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。'
+    : '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。'
+  const lines = [START, `# LingAR 路由（${target}）`, '', summary, '']
   for (const rule of rules) {
     lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
     lines.push(`来源：${rule.source}`, '')

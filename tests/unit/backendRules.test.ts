@@ -69,4 +69,9 @@ test('entire 57-rule catalog fits active Qoder and Codex routing limits simultan
   assert.ok(qoderSize < 100_000, `Expected Qoder size < 100,000, got ${qoderSize}`)
   assert.ok(agents)
   assert.ok(Buffer.byteLength(agents.content, 'utf8') < 32 * 1024)
+
+  const globalFiles = renderAgentFiles(['qoder', 'codex'], rules, 'global')
+  const globalCodexAgents = globalFiles.find((file) => file.path === '.codex/AGENTS.md')
+  assert.ok(globalCodexAgents)
+  assert.ok(Buffer.byteLength(globalCodexAgents.content, 'utf8') < 32 * 1024)
 })

@@ -9,4 +9,5 @@
 - 深化 Java 后端规则体系：覆盖 Java 17/21（`record`、`sealed interface`、穷尽 `switch`）、Spring Boot 构造器注入、MyBatis/MyBatis-Plus（标准拦截器顺序与逻辑删除唯一索引安全模式）、Redisson 与 Spring Security，并支持 Maven/Gradle 多模块与前端嵌套工作区 glob 匹配。
 - 实现由 catalog 元数据驱动的多语言与可选框架配置模型，支持 `--frontend-framework none` / `--backend-framework none`、Monorepo 领域子目录 `root` 作用域前缀以及多语言自定义规则覆盖。
 - Cursor 适配器精准对 `common.*` 与 `custom.common.*` 启用 `alwaysApply: true`，Claude Code 适配器对全局 `**/*` 规则自动省略 `paths` 限制，Codex 适配器使用根 `AGENTS.md` 路由至 `.lingar/rules/codex/` 详细正文。
+- 支持 `--global` / `-g` 用户级全局规则安装与全命令生命周期管理（`~/.lingar/` 状态隔离、`~/.lingar/rules/custom/` 全局自定义规则、`LINGAR_GLOBAL_HOME` 沙箱覆盖，以及 `-h`/`-v` 短选项）：按各 Agent 真实全局发现机制输出至 `~/.claude/{CLAUDE.md,rules/lingar/*.md}`、`~/.codex/AGENTS.md` + `~/.lingar/rules/codex/`、`~/.cursor/skills/lingar-*/SKILL.md`、`~/.qoder/{AGENTS.md,rules/lingar/*.md}` 与 `~/.copilot/{copilot-instructions.md,instructions/*.instructions.md}`。
 - 提供 Node.js 22/24 × Windows、macOS、Linux CI 矩阵和离线 tarball 安装验证门禁。

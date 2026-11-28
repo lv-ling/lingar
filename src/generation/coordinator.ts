@@ -1,17 +1,21 @@
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { parse } from 'yaml'
 import { renderAgentFiles } from '../adapters/adapters.js'
 import { loadCatalog, resolveModules } from '../catalog/catalog.js'
-import { explicitModulesFromConfig, serializeConfig } from '../config/config.js'
+import { assertConfigScope, CONFIG_PATH, explicitModulesFromConfig, serializeConfig } from '../config/config.js'
+import { assertNoSymlinkAncestors } from '../config/safePath.js'
 import { LingARError } from '../errors.js'
-import { createManifest, MANIFEST_PATH, readManifest } from '../manifest/manifest.js'
+import { assertManifestScope, createManifest, MANIFEST_PATH, readManifest } from '../manifest/manifest.js'
 import { loadEffectiveRules } from '../rules/rules.js'
 import { commitPlan, createPlan } from '../transaction/transaction.js'
-import type { CoordinationPlan, LingARConfig, Manifest } from '../types.js'
+import type { CoordinationPlan, LingARConfig, Manifest, RuleScope } from '../types.js'
 
 export async function prepareCoordination(projectRoot: string, config: LingARConfig, options: { allowDependencies: boolean; force?: boolean; allowCatalogUpgrade?: boolean } ): Promise<{ plan: CoordinationPlan; previous?: Manifest; dependencies: string[]; overlaps: string[] }> {
+  const scope: RuleScope = config.scope ?? 'project'
+  await assertExistingConfigScope(projectRoot, scope)
   const catalog = await loadCatalog()
-  const previous = await readOptionalManifest(projectRoot)
+  const previous = await readOptionalManifest(projectRoot, scope)
   if (previous !== undefined && previous.catalog.version !== catalog.version && options.allowCatalogUpgrade !== true) {
     throw new LingARError(`当前 CLI 无法按锁定 catalog ${previous.catalog.version} 重建`, {
       exitCode: 2,
@@ -29,8 +33,9 @@ export async function prepareCoordination(projectRoot: string, config: LingARCon
     })
   }
   const rules = await loadEffectiveRules(projectRoot, config, catalog, resolution.resolved)
-  const candidates = renderAgentFiles(config.agents, rules)
+  const candidates = renderAgentFiles(config.agents, rules, scope)
   const manifest = createManifest({
+    ...(scope === 'global' ? { scope: 'global' } : {}),
     catalogVersion: catalog.version,
     explicitModules: explicit,
     resolvedModules: resolution.resolved,
@@ -45,10 +50,36 @@ export async function applyCoordination(projectRoot: string, config: LingARConfi
   return commitPlan(projectRoot, plan, serializeConfig(config))
 }
 
-async function readOptionalManifest(projectRoot: string): Promise<Manifest | undefined> {
+async function assertExistingConfigScope(projectRoot: string, expectedScope: RuleScope): Promise<void> {
+  const configPath = path.join(projectRoot, CONFIG_PATH)
+  try {
+    await access(configPath)
+  } catch (error) {
+    if (isRecord(error) && error.code === 'ENOENT') return
+    throw error
+  }
+  try {
+    await assertNoSymlinkAncestors(projectRoot, CONFIG_PATH)
+    const raw = parse(await readFile(configPath, 'utf8')) as unknown
+    if (!isRecord(raw)) {
+      throw new LingARError('无法读取或解析 LingAR 配置', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
+    }
+    if (raw.scope !== undefined && raw.scope !== 'project' && raw.scope !== 'global') {
+      throw new LingARError('配置 scope 只能为 project 或 global', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
+    }
+    assertConfigScope({ ...(raw.scope === undefined ? {} : { scope: raw.scope as RuleScope }) }, expectedScope)
+  } catch (error) {
+    if (error instanceof LingARError) throw error
+    throw new LingARError('无法读取或解析 LingAR 配置', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH, cause: error })
+  }
+}
+
+async function readOptionalManifest(projectRoot: string, expectedScope: RuleScope): Promise<Manifest | undefined> {
   try {
     await access(path.join(projectRoot, MANIFEST_PATH))
-    return await readManifest(projectRoot)
+    const manifest = await readManifest(projectRoot)
+    assertManifestScope(manifest, expectedScope)
+    return manifest
   } catch (error) {
     if (isRecord(error) && error.code === 'ENOENT') return undefined
     throw error

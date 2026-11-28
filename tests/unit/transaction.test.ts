@@ -8,11 +8,11 @@ import { commitPlan, createPlan } from '../../src/transaction/transaction.js'
 import type { CandidateFile, Manifest } from '../../src/types.js'
 
 test('transaction failure restores prior files and removes partial additions', async () => {
-  const project = await mkdtemp(path.join(tmpdir(), 'lingar-rollback-'))
+  const project = await mkdtemp(path.join(tmpdir(), 'rulecast-rollback-'))
   await writeFile(path.join(project, 'a.md'), 'old\n')
   const previous: Manifest = {
     schemaVersion: 1,
-    generator: { name: 'lingar', version: '1.0.0' },
+    generator: { name: 'rulecast', version: '1.0.0' },
     catalog: { version: '1.0.0' },
     explicitModules: [],
     resolvedModules: [],
@@ -24,16 +24,16 @@ test('transaction failure restores prior files and removes partial additions', a
     { path: 'b.md', kind: 'exclusive', owners: ['cursor'], sources: ['new@1'], content: 'added\n' },
   ]
   const manifest = createManifest({ catalogVersion: '1.0.0', explicitModules: [], resolvedModules: [], agents: ['cursor'], candidates })
-  assert.equal(manifest.generator.name, 'lingar')
+  assert.equal(manifest.generator.name, 'rulecast')
   const plan = await createPlan(project, candidates, manifest, previous)
   await assert.rejects(commitPlan(project, plan, undefined, { failAfterWrites: 1 }))
   assert.equal(await readFile(path.join(project, 'a.md'), 'utf8'), 'old\n')
   await assert.rejects(access(path.join(project, 'b.md')))
-  await assert.rejects(access(path.join(project, '.lingar/manifest.json')))
+  await assert.rejects(access(path.join(project, '.rulecast/manifest.json')))
 })
 
-test('manifest validation accepts both lingar and legacy generator name and normalizes to lingar', () => {
-  const legacyGeneratorName = ['lingar', 'cli'].join('-')
+test('manifest validation accepts both rulecast and legacy generator name and normalizes to rulecast', () => {
+  const legacyGeneratorName = ['rulecast', 'cli'].join('-')
   const parsed = validateManifest({
     schemaVersion: 1,
     generator: { name: legacyGeneratorName, version: '1.0.0' },
@@ -43,5 +43,5 @@ test('manifest validation accepts both lingar and legacy generator name and norm
     agents: ['cursor'],
     files: [],
   })
-  assert.equal(parsed.generator.name, 'lingar')
+  assert.equal(parsed.generator.name, 'rulecast')
 })

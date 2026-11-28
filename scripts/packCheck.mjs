@@ -4,23 +4,23 @@ import { constants } from 'node:fs'
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const errors = []
 
-if (pkg.name !== 'lingar') errors.push('package name must be lingar')
+if (pkg.name !== 'rulecast') errors.push('package name must be rulecast')
 if (pkg.version !== '1.0.0') errors.push('package version must be 1.0.0')
 if (pkg.type !== 'module') errors.push('package type must be module')
-if (pkg.bin?.lingar !== 'dist/cli.js') errors.push('bin.lingar must target dist/cli.js')
+if (pkg.bin?.rulecast !== 'dist/cli.js') errors.push('bin.rulecast must target dist/cli.js')
 if (pkg.engines?.node !== '>=22') errors.push('engines.node must be >=22')
 if (Object.keys(pkg.dependencies ?? {}).length !== 0) errors.push('published CLI must not have runtime dependencies')
 if (typeof pkg.description !== 'string' || pkg.description.length < 10) errors.push('description is required')
 if (!Array.isArray(pkg.keywords) || pkg.keywords.length === 0) errors.push('keywords are required')
 if (typeof pkg.author !== 'string' || pkg.author.length === 0) errors.push('author is required')
-if (pkg.repository?.type !== 'git' || pkg.repository?.url !== 'git+https://github.com/lv-ling/lingar.git') {
-  errors.push('repository must point to git+https://github.com/lv-ling/lingar.git')
+if (pkg.repository?.type !== 'git' || pkg.repository?.url !== 'git+https://github.com/lv-ling/rulecast.git') {
+  errors.push('repository must point to git+https://github.com/lv-ling/rulecast.git')
 }
-if (pkg.homepage !== 'https://github.com/lv-ling/lingar#readme') {
-  errors.push('homepage must point to https://github.com/lv-ling/lingar#readme')
+if (pkg.homepage !== 'https://github.com/lv-ling/rulecast#readme') {
+  errors.push('homepage must point to https://github.com/lv-ling/rulecast#readme')
 }
-if (pkg.bugs?.url !== 'https://github.com/lv-ling/lingar/issues') {
-  errors.push('bugs.url must point to https://github.com/lv-ling/lingar/issues')
+if (pkg.bugs?.url !== 'https://github.com/lv-ling/rulecast/issues') {
+  errors.push('bugs.url must point to https://github.com/lv-ling/rulecast/issues')
 }
 
 for (const path of ['dist/cli.js', 'rules/catalog.json', 'README.md', 'LICENSE', 'CHANGELOG.md']) {

@@ -4,4 +4,4 @@ coverage/
 *.tgz
 *.log
 .DS_Store
-.lingar/
+.rulecast/

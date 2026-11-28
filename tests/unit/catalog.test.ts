@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { baseModuleIds, loadCatalog, normalizeModuleId, resolveCatalogRules, resolveModules } from '../../src/catalog/catalog.js'
-import { LingARError } from '../../src/errors.js'
+import { RuleCastError } from '../../src/errors.js'
 
 test('catalog 1.4.0 contains 2 common, 12 frontend, 2 shared backend and 8 java backend modules', async () => {
   const catalog = await loadCatalog()
@@ -101,7 +101,7 @@ test('multi-module Java and nested frontend globs cover real-world naming conven
 test('dependency closure is deterministic, backward-compatible for redis/openapi, and requires authorization', async () => {
   const catalog = await loadCatalog()
   assert.throws(() => resolveModules(catalog, ['backend.java.mybatis-plus'], false), (error: unknown) => {
-    assert.ok(error instanceof LingARError)
+    assert.ok(error instanceof RuleCastError)
     assert.equal(error.errorCode, 'DEPENDENCY_AUTH_REQUIRED')
     return true
   })

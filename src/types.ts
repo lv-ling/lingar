@@ -15,7 +15,7 @@ export interface DomainSelection {
   modules: string[]
 }
 
-export interface LingARConfig {
+export interface RuleCastConfig {
   version: 1
   scope?: RuleScope
   ruleLanguage: 'zh-CN'
@@ -106,7 +106,7 @@ export interface ManifestFile {
 export interface Manifest {
   schemaVersion: 1
   scope?: RuleScope
-  generator: { name: 'lingar'; version: string }
+  generator: { name: 'rulecast'; version: string }
   catalog: { version: string }
   explicitModules: string[]
   resolvedModules: string[]

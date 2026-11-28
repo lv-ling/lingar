@@ -7,7 +7,7 @@ import { loadCatalogSync, validateCatalog } from '../../src/catalog/catalog.js'
 import { addModuleToConfig, configFromOptions, inferModuleId, removeModuleFromConfig } from '../../src/commands/commands.js'
 import { assertConfigScope, explicitModulesFromConfig, serializeConfig, validateConfig } from '../../src/config/config.js'
 import { resolveGlobalRoot } from '../../src/config/projectRoot.js'
-import { LingARError } from '../../src/errors.js'
+import { RuleCastError } from '../../src/errors.js'
 
 test('config normalizes common, agents, modules and canonical explicit IDs', () => {
   const config = validateConfig({
@@ -19,7 +19,7 @@ test('config normalizes common, agents, modules and canonical explicit IDs', () 
       backend: { language: 'java', framework: 'spring-boot', modules: ['mybatis-plus', 'redis'] },
     },
     agents: ['cursor', 'codex', 'cursor'],
-    customRulesDir: '.lingar/rules/custom',
+    customRulesDir: '.rulecast/rules/custom',
   })
   assert.deepEqual(config.agents, ['codex', 'cursor'])
   assert.deepEqual(config.domains.common?.modules, ['git', 'security'])
@@ -45,7 +45,7 @@ test('config supports optional framework (omitted or none) and domain root paths
       backend: { language: 'java', framework: 'none', root: 'services/order', modules: ['backend.redis'] },
     },
     agents: ['cursor'],
-    customRulesDir: '.lingar/rules/custom',
+    customRulesDir: '.rulecast/rules/custom',
   })
 
   assert.equal(config.domains.frontend?.framework, undefined)
@@ -140,7 +140,7 @@ test('config validates multi-language and multi-framework extensions from catalo
       backend: { language: 'go', framework: 'gin', modules: ['redis', 'openapi'] },
     },
     agents: ['cursor'],
-    customRulesDir: '.lingar/rules/custom',
+    customRulesDir: '.rulecast/rules/custom',
   }, extendedCatalog)
 
   assert.deepEqual(explicitModulesFromConfig(config, extendedCatalog), [
@@ -174,14 +174,14 @@ test('config rejects escaping customRulesDir and unsafe domain root paths', () =
       ruleLanguage: 'zh-CN',
       domains: { frontend: { language: 'typescript', root: unsafeRoot, modules: [] } },
       agents: ['cursor'],
-      customRulesDir: '.lingar/rules/custom',
+      customRulesDir: '.rulecast/rules/custom',
     }))
   }
 })
 
 test('global scope config serializes scope: global, rejects domain root, and guards scope mismatches', async () => {
-  const globalHome = await mkdtemp(path.join(tmpdir(), 'lingar-global-unit-'))
-  assert.equal(await resolveGlobalRoot({ LINGAR_GLOBAL_HOME: globalHome }), path.resolve(globalHome))
+  const globalHome = await mkdtemp(path.join(tmpdir(), 'rulecast-global-unit-'))
+  assert.equal(await resolveGlobalRoot({ RULECAST_GLOBAL_HOME: globalHome }), path.resolve(globalHome))
 
   const globalConfig = configFromOptions({
     cwd: globalHome,
@@ -204,9 +204,9 @@ test('global scope config serializes scope: global, rejects domain root, and gua
       ruleLanguage: 'zh-CN',
       domains: { frontend: { language: 'typescript', root: 'apps/web', modules: [] } },
       agents: ['cursor'],
-      customRulesDir: '.lingar/rules/custom',
+      customRulesDir: '.rulecast/rules/custom',
     }),
-    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'CONFIG_INVALID',
   )
 
   assert.throws(
@@ -220,15 +220,15 @@ test('global scope config serializes scope: global, rejects domain root, and gua
       flags: new Set(['global', 'backend']),
       positionals: [],
     }),
-    (error: unknown) => error instanceof LingARError && error.errorCode === 'ARGUMENT_INVALID',
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'ARGUMENT_INVALID',
   )
 
   assert.throws(
     () => assertConfigScope({ scope: 'global' }, 'project'),
-    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'CONFIG_INVALID',
   )
   assert.throws(
     () => assertConfigScope({}, 'global'),
-    (error: unknown) => error instanceof LingARError && error.errorCode === 'CONFIG_INVALID',
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'CONFIG_INVALID',
   )
 })

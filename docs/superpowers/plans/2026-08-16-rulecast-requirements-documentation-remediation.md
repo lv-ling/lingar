@@ -1,4 +1,4 @@
-# LingAR 需求文档整改实施计划
+# RuleCast 需求文档整改实施计划
 
 **Goal:** 将已批准的需求审查设计落实为一套职责清晰、相互可追踪、可直接指导后续 CLI 技术规划和验收的产品文档。
 
@@ -11,14 +11,14 @@
 - 本计划只整改文档，不实现 CLI、规则正文、生成器或发布脚本。
 - v1.0 必须保留 `init`、`add`、`remove`、`list`、`update`、`diff`、`doctor` 和 `target` 全部命令。
 - v1.0 必须保留 Cursor、Codex、Claude Code、Qoder 和 VS Code/GitHub Copilot 五种目标 Agent。
-- npm 包名固定为 `lingar`，可执行命令固定为 `lingar`，首个正式版本固定为 `1.0.0`。
+- npm 包名固定为 `rulecast`，可执行命令固定为 `rulecast`，首个正式版本固定为 `1.0.0`。
 - 源码实现约束继续保持 TypeScript + ESM，最低 Node.js 22，发布测试覆盖 Node.js 22 和 24，以及 Windows、macOS、Linux。
 - 官方规则随 npm 包发布，不复制到用户项目；项目只保存配置、manifest 和可选自定义规则。
 - 规则目录顶层固定为 `common`、`frontend`、`backend`；v1 后端语言路径固定为 `backend/java`。
-- 默认自定义规则目录固定为 `.lingar/rules/custom/`，规则必须按领域和技术分层，并包含合法 frontmatter、ID 和 globs。
+- 默认自定义规则目录固定为 `.rulecast/rules/custom/`，规则必须按领域和技术分层，并包含合法 frontmatter、ID 和 globs。
 - `target sync` 只按 manifest 锁定版本重建；只有 `update` 可以改变官方规则目录锁定版本。
 - Agent 适配产物不得引用 npm 全局目录、npx 临时目录或 CLI 开发仓库路径。
-- 用户共享文件中 LingAR 只修改受管区块，受管区块外内容必须保留。
+- 用户共享文件中 RuleCast 只修改受管区块，受管区块外内容必须保留。
 - 外部行为只引用各产品官方文档，并在核验文档中记录 `2026-08-16` 核验日期。
 - 每个提交只包含当前任务列出的文件；不得暂存或修改无关文件。
 
@@ -31,7 +31,7 @@
 - Create: `docs/reviews/2026-08-16-需求说明书审查报告.md` — 分级问题、23 章处理表和替换决策。
 - Create: `docs/reviews/2026-08-16-外部事实核验.md` — Agent、Node.js 和 npm 官方资料、观察结果与产品决策。
 - Create: `docs/reviews/需求追踪矩阵.md` — 需求编号到技术规格、验收场景和外部依据的映射。
-- Modify: `docs/superpowers/specs/2026-08-16-lingar-requirements-audit-design.md` — 整改完成后只更新书面状态和最终交付链接，不重写已批准设计。
+- Modify: `docs/superpowers/specs/2026-08-16-rulecast-requirements-audit-design.md` — 整改完成后只更新书面状态和最终交付链接，不重写已批准设计。
 
 ## Target Directory Architecture
 
@@ -40,7 +40,7 @@
 ### Documentation repository after this plan
 
 ```text
-lingar/
+rulecast/
 ├── 需求说明书.md
 └── docs/
     ├── product/
@@ -55,15 +55,15 @@ lingar/
     │   └── 规则生成与-Agent-适配规格.md
     └── superpowers/
         ├── plans/
-        │   └── 2026-08-16-lingar-requirements-documentation-remediation.md
+        │   └── 2026-08-16-rulecast-requirements-documentation-remediation.md
         └── specs/
-            └── 2026-08-16-lingar-requirements-audit-design.md
+            └── 2026-08-16-rulecast-requirements-audit-design.md
 ```
 
 ### Future CLI source and package repository
 
 ```text
-lingar/
+rulecast/
 ├── package.json
 ├── tsconfig.json
 ├── src/
@@ -91,12 +91,12 @@ lingar/
 
 `rules/` 属于 npm 包内容，不得复制到用户项目；`dist/` 是构建产物，不作为手写源码目录。
 
-### User target project after `lingar init`
+### User target project after `rulecast init`
 
 ```text
 target-project/
-├── .lingar/
-│   ├── lingar.config.yaml
+├── .rulecast/
+│   ├── rulecast.config.yaml
 │   ├── manifest.json
 │   ├── rules/
 │   │   └── custom/
@@ -109,15 +109,15 @@ target-project/
 │   │               └── spring-boot/
 │   └── backups/              # 发生写入操作后按需创建，包含 operation.json
 ├── .cursor/rules/            # 启用 Cursor 时生成
-├── .claude/rules/lingar/     # 启用 Claude Code 时生成
-├── .qoder/rules/lingar/      # 启用 Qoder 时生成
+├── .claude/rules/rulecast/     # 启用 Claude Code 时生成
+├── .qoder/rules/rulecast/      # 启用 Qoder 时生成
 ├── .github/instructions/     # 启用 GitHub Copilot 时生成
 ├── AGENTS.md                 # Codex/Qoder 共享受管区块，按启用目标按需生成
 ├── CLAUDE.md                 # Claude Code 受管区块，按需生成
 └── .github/copilot-instructions.md # 启用 GitHub Copilot 时生成受管区块
 ```
 
-上图只列 LingAR 管理或可能触碰的路径，不代表覆盖用户已有项目目录。`.lingar/rules/` 下只允许用户自定义规则，不包含官方规则副本；Agent 文件中的受管区块外内容始终归用户所有。
+上图只列 RuleCast 管理或可能触碰的路径，不代表覆盖用户已有项目目录。`.rulecast/rules/` 下只允许用户自定义规则，不包含官方规则副本；Agent 文件中的受管区块外内容始终归用户所有。
 
 ---
 
@@ -127,7 +127,7 @@ target-project/
 - Create: `docs/reviews/2026-08-16-需求说明书审查报告.md`
 - Create: `docs/reviews/2026-08-16-外部事实核验.md`
 - Read: `需求说明书.md`
-- Read: `docs/superpowers/specs/2026-08-16-lingar-requirements-audit-design.md`
+- Read: `docs/superpowers/specs/2026-08-16-rulecast-requirements-audit-design.md`
 
 **Interfaces:**
 - Consumes: 已批准设计中的六个审查维度、三级问题分级、四类产品状态和四份目标文档边界。
@@ -149,7 +149,7 @@ Expected: 两个命令均以状态码 1 退出，证明本任务将创建新交�
 Create `docs/reviews/2026-08-16-需求说明书审查报告.md` with this structure:
 
 ```markdown
-# LingAR 需求说明书审查报告
+# RuleCast 需求说明书审查报告
 
 > 审查日期：2026-08-16
 > 输入版本：以提交 536f80b 为基线
@@ -279,7 +279,7 @@ Section 15 must link to:
 - [需求追踪矩阵](docs/reviews/需求追踪矩阵.md)
 ```
 
-Section 10 must include the “User target project after `lingar init`” tree from this plan and state explicitly that official package rules never appear below `.lingar/rules/`.
+Section 10 must include the “User target project after `rulecast init`” tree from this plan and state explicitly that official package rules never appear below `.rulecast/rules/`.
 
 - [ ] **Step 3: 写入四类状态和三类模块术语**
 
@@ -287,8 +287,8 @@ Section 5 must define:
 
 ```markdown
 - 官方目录：当前 CLI 包内的模块元数据、规则目录版本和官方规则正文。
-- 期望状态：`.lingar/lingar.config.yaml` 中的领域、语言、框架、显式模块、覆盖项、自定义目录和 Agent。
-- 已生成状态：`.lingar/manifest.json` 中的有效模块、锁定版本、文件所有权和内容哈希。
+- 期望状态：`.rulecast/rulecast.config.yaml` 中的领域、语言、框架、显式模块、覆盖项、自定义目录和 Agent。
+- 已生成状态：`.rulecast/manifest.json` 中的有效模块、锁定版本、文件所有权和内容哈希。
 - 文件系统实际状态：项目中的自定义规则、适配文件、受管区块和必须保留的用户内容。
 - 显式模块：用户直接选择并写入配置的模块。
 - 隐式模块：依赖解析自动带入并向用户说明的模块。
@@ -348,7 +348,7 @@ Expected: 旧章节检查通过；主标题共 15 个；八个命令族都有编
 
 ```bash
 git add 需求说明书.md
-git commit -m "docs: refocus LingAR product requirements"
+git commit -m "docs: refocus RuleCast product requirements"
 ```
 
 ### Task 3: 创建规则模块目录
@@ -377,7 +377,7 @@ Expected: 状态码 1。
 Use these sections:
 
 ```markdown
-# LingAR 规则模块目录
+# RuleCast 规则模块目录
 ## 1. 文档职责
 ## 2. 目录层级与命名
 ## 3. 模块元数据契约
@@ -395,10 +395,10 @@ Document:
 rules/common/{topic}.md
 rules/frontend/{general-or-technology}/{topic}.md
 rules/backend/{language}/{general-or-technology}/{topic}.md
-.lingar/rules/custom/common/{topic}.md
-.lingar/rules/custom/frontend/{technology}/{topic}.md
-.lingar/rules/custom/backend/{language}/{topic}.md
-.lingar/rules/custom/backend/{language}/{technology}/{topic}.md
+.rulecast/rules/custom/common/{topic}.md
+.rulecast/rules/custom/frontend/{technology}/{topic}.md
+.rulecast/rules/custom/backend/{language}/{topic}.md
+.rulecast/rules/custom/backend/{language}/{technology}/{topic}.md
 ```
 
 - [ ] **Step 3: 枚举 v1.0 canonical modules**
@@ -492,14 +492,14 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR 规则生成与 Agent 适配规格
+# RuleCast 规则生成与 Agent 适配规格
 ## 1. 职责与非目标
 ## 2. 术语和系统边界
 ## 3. 目录结构
-## 4. `.lingar/lingar.config.yaml` 契约
+## 4. `.rulecast/rulecast.config.yaml` 契约
 ## 5. 官方模块元数据契约
 ## 6. 自定义规则契约
-## 7. `.lingar/manifest.json` 契约
+## 7. `.rulecast/manifest.json` 契约
 ## 8. 依赖解析与有效规则集合
 ## 9. 命令状态转换
 ## 10. 文件所有权、受管区块与漂移
@@ -510,11 +510,11 @@ Use:
 ## 15. 技术验收场景
 ```
 
-Section 3 must reproduce both the “Future CLI source and package repository” and “User target project after `lingar init`” trees from this plan. Add a responsibility table for every first-level directory and mark each path as source-owned, LingAR-exclusive, shared managed block, or user-owned.
+Section 3 must reproduce both the “Future CLI source and package repository” and “User target project after `rulecast init`” trees from this plan. Add a responsibility table for every first-level directory and mark each path as source-owned, RuleCast-exclusive, shared managed block, or user-owned.
 
 - [ ] **Step 3: 写入完整配置和 manifest 示例**
 
-Config at `.lingar/lingar.config.yaml`:
+Config at `.rulecast/rulecast.config.yaml`:
 
 ```yaml
 version: 1
@@ -529,15 +529,15 @@ domains:
     framework: spring-boot
     modules: [mybatis-plus, redis, redisson, spring-security, openapi]
 agents: [cursor, codex, claude, qoder, vscode]
-customRulesDir: .lingar/rules/custom
+customRulesDir: .rulecast/rules/custom
 ```
 
-Manifest at `.lingar/manifest.json`:
+Manifest at `.rulecast/manifest.json`:
 
 ```json
 {
   "schemaVersion": 1,
-  "generator": { "name": "lingar", "version": "1.0.0" },
+  "generator": { "name": "rulecast", "version": "1.0.0" },
   "catalog": { "version": "1.0.0" },
   "explicitModules": ["frontend.vue-router"],
   "resolvedModules": ["frontend.typescript", "frontend.vue", "frontend.vue-router"],
@@ -584,7 +584,7 @@ resolve project root
 → run doctor checks and print summary
 ```
 
-Backup directory names must match `^[0-9]{8}T[0-9]{6}Z-[0-9A-HJKMNP-TV-Z]{26}$`, for example `.lingar/backups/20260816T120000Z-01J5F7M3A9K2P4Q6R8S0T1V2W3/`. `operation.json` records original path, backup path, prior hash and intended action. Automatic rollback belongs to the same invocation; manual recovery remains available until an explicit future cleanup policy removes the backup.
+Backup directory names must match `^[0-9]{8}T[0-9]{6}Z-[0-9A-HJKMNP-TV-Z]{26}$`, for example `.rulecast/backups/20260816T120000Z-01J5F7M3A9K2P4Q6R8S0T1V2W3/`. `operation.json` records original path, backup path, prior hash and intended action. Automatic rollback belongs to the same invocation; manual recovery remains available until an explicit future cleanup policy removes the backup.
 
 - [ ] **Step 5: 写入五种 Agent 的适配决策**
 
@@ -593,14 +593,14 @@ Use:
 ```markdown
 | Agent | 通用入口 | 领域输出 | 作用域机制 | 关键限制 |
 | --- | --- | --- | --- | --- |
-| Cursor | `.cursor/rules/lingar-common.mdc` | 例如 `.cursor/rules/lingar-frontend-vue-router.mdc` | `globs`、`description`、`alwaysApply` | 不生成 `.cursorrules`；避免与根 `AGENTS.md` 重复正文 |
+| Cursor | `.cursor/rules/rulecast-common.mdc` | 例如 `.cursor/rules/rulecast-frontend-vue-router.mdc` | `globs`、`description`、`alwaysApply` | 不生成 `.cursorrules`；避免与根 `AGENTS.md` 重复正文 |
 | Codex | 根 `AGENTS.md` 受管区块 | 必要的子目录 `AGENTS.md` | 从根到工作目录的层级发现 | 根摘要为默认 32 KiB 组合上限保留安全余量 |
-| Claude Code | 根 `CLAUDE.md` 受管区块 | `.claude/rules/lingar/**/*.md` | `paths` frontmatter 或默认加载 | 根文件只保留导入、概述和冲突优先级 |
-| Qoder | 根 `AGENTS.md` 共享受管区块 | `.qoder/rules/lingar/**/*.md` | Always、Model Decision、Specific Files | 生成前校验活跃规则总字符数不超过 100,000 |
-| VS Code/GitHub Copilot | `.github/copilot-instructions.md` 受管区块 | `.github/instructions/lingar-*.instructions.md` | `applyTo` | 不依赖外部绝对路径 |
+| Claude Code | 根 `CLAUDE.md` 受管区块 | `.claude/rules/rulecast/**/*.md` | `paths` frontmatter 或默认加载 | 根文件只保留导入、概述和冲突优先级 |
+| Qoder | 根 `AGENTS.md` 共享受管区块 | `.qoder/rules/rulecast/**/*.md` | Always、Model Decision、Specific Files | 生成前校验活跃规则总字符数不超过 100,000 |
+| VS Code/GitHub Copilot | `.github/copilot-instructions.md` 受管区块 | `.github/instructions/rulecast-*.instructions.md` | `applyTo` | 不依赖外部绝对路径 |
 ```
 
-Cite each official URL and separate official behavior from LingAR design decisions.
+Cite each official URL and separate official behavior from RuleCast design decisions.
 
 - [ ] **Step 6: 写入自定义规则路由和冲突行为**
 
@@ -620,7 +620,7 @@ Run:
 
 ```bash
 rg -n '^## ([1-9]|1[0-5])\.' docs/specs/规则生成与-Agent-适配规格.md
-rg -n 'lingar\.config\.yaml|manifest\.json|sha256|managed-block|operation\.json' docs/specs/规则生成与-Agent-适配规格.md
+rg -n 'rulecast\.config\.yaml|manifest\.json|sha256|managed-block|operation\.json' docs/specs/规则生成与-Agent-适配规格.md
 rg -n 'Cursor|Codex|Claude Code|Qoder|GitHub Copilot' docs/specs/规则生成与-Agent-适配规格.md
 rg -n 'common|frontend|backend/java|target sync|update|rollback' docs/specs/规则生成与-Agent-适配规格.md
 ```
@@ -660,7 +660,7 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR npm 发布清单
+# RuleCast npm 发布清单
 ## 1. 发布身份和责任人边界
 ## 2. 运行时与平台基线
 ## 3. `package.json` 契约
@@ -679,10 +679,10 @@ Include:
 
 ```json
 {
-  "name": "lingar",
+  "name": "rulecast",
   "version": "1.0.0",
   "type": "module",
-  "bin": { "lingar": "dist/cli.js" },
+  "bin": { "rulecast": "dist/cli.js" },
   "engines": { "node": ">=22" },
   "license": "MIT",
   "files": ["dist", "rules", "README.md", "LICENSE", "CHANGELOG.md"],
@@ -693,7 +693,7 @@ Include:
 }
 ```
 
-Add a package layout table derived from “Future CLI source and package repository”: `dist/` contains compiled ESM and the executable entry; `rules/` contains the official catalog; tests, local `.lingar/`, backups and development-only docs are excluded from the published tarball.
+Add a package layout table derived from “Future CLI source and package repository”: `dist/` contains compiled ESM and the executable entry; `rules/` contains the official catalog; tests, local `.rulecast/`, backups and development-only docs are excluded from the published tarball.
 
 Require real `description`, `keywords`, `author`, `repository`, `homepage`, and `bugs` values before publish. Credentials, backups, fixtures, coverage, local state and temporary files must not appear in the tarball.
 
@@ -715,12 +715,12 @@ npm pack
 Fresh-directory flow:
 
 ```bash
-mkdir lingar-pack-verify
-cd lingar-pack-verify
+mkdir rulecast-pack-verify
+cd rulecast-pack-verify
 npm init -y
-npm install ../lingar-1.0.0.tgz
-npx lingar --help
-./node_modules/.bin/lingar --version
+npm install ../rulecast-1.0.0.tgz
+npx rulecast --help
+./node_modules/.bin/rulecast --version
 ```
 
 The executor substitutes a newly created temporary directory and actual tarball path; Windows verification must use platform-native equivalents rather than Bash-only logic.
@@ -732,9 +732,9 @@ The matrix includes Node.js 22/24 on Windows/macOS/Linux, with `--help`, `--vers
 Post-publish:
 
 ```bash
-npm view lingar version license repository
-npx lingar@1.0.0 --version
-npx lingar@1.0.0 --help
+npm view rulecast version license repository
+npx rulecast@1.0.0 --version
+npx rulecast@1.0.0 --help
 ```
 
 Check package name/version again immediately before publishing. Unscoped packages are public; the maintainer must satisfy current npm 2FA or approved publishing identity requirements.
@@ -747,7 +747,7 @@ Run:
 rg -n '^## ([1-9]|10)\.' docs/release/npm-发布清单.md
 rg -n 'Node\.js 22|Node\.js 24|Windows|macOS|Linux' docs/release/npm-发布清单.md
 rg -n 'npm ci|typecheck|lint|npm test|build|pack:check|npm pack' docs/release/npm-发布清单.md
-rg -n 'npx lingar@1\.0\.0|npm view lingar' docs/release/npm-发布清单.md
+rg -n 'npx rulecast@1\.0\.0|npm view rulecast' docs/release/npm-发布清单.md
 ```
 
 Expected: 10 个章节、完整平台矩阵、质量门禁和发布后命令。
@@ -764,7 +764,7 @@ git commit -m "docs: add npm release checklist"
 **Files:**
 - Create: `docs/reviews/需求追踪矩阵.md`
 - Modify: `docs/reviews/2026-08-16-需求说明书审查报告.md`
-- Modify: `docs/superpowers/specs/2026-08-16-lingar-requirements-audit-design.md`
+- Modify: `docs/superpowers/specs/2026-08-16-rulecast-requirements-audit-design.md`
 - Verify: `需求说明书.md`
 - Verify: `docs/product/规则模块目录.md`
 - Verify: `docs/specs/规则生成与-Agent-适配规格.md`
@@ -789,7 +789,7 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR 需求追踪矩阵
+# RuleCast 需求追踪矩阵
 
 | 需求编号 | 主 PRD 章节 | 模块目录/技术规格 | 验收场景 | 外部依据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -846,7 +846,7 @@ rg -n '^# |^## ' 需求说明书.md docs/product/规则模块目录.md docs/spec
 rg -n 'common|frontend|backend/java' 需求说明书.md docs/product/规则模块目录.md docs/specs/规则生成与-Agent-适配规格.md
 rg -n 'Cursor|Codex|Claude Code|Qoder|GitHub Copilot' 需求说明书.md docs/specs/规则生成与-Agent-适配规格.md docs/reviews/2026-08-16-外部事实核验.md
 rg -n 'src/(commands|adapters|transaction)|rules/common|rules/frontend|rules/backend/java' docs/specs/规则生成与-Agent-适配规格.md
-rg -n '\.lingar/lingar\.config\.yaml|\.lingar/manifest\.json|\.lingar/rules/custom' 需求说明书.md docs/specs/规则生成与-Agent-适配规格.md
+rg -n '\.rulecast/rulecast\.config\.yaml|\.rulecast/manifest\.json|\.rulecast/rules/custom' 需求说明书.md docs/specs/规则生成与-Agent-适配规格.md
 ```
 
 Expected: 无空白错误；旧领域参数和旧规则源口径无匹配；领域层级、五种 Agent、CLI 源码目录和用户项目目录均有匹配。`.cursorrules` 只允许出现在明确标记其已弃用的外部核验或迁移说明中。
@@ -861,12 +861,12 @@ Read final documents in this order:
 4. `docs/release/npm-发布清单.md`
 5. `docs/reviews/需求追踪矩阵.md`
 
-Confirm no unresolved requirement remains; no documents contradict; all v1 commands/modules/Agents remain; every “必须/不得” has a verification method; official facts and LingAR decisions are visibly separated. Fix inconsistencies in their owning document and rerun Steps 4 and 5.
+Confirm no unresolved requirement remains; no documents contradict; all v1 commands/modules/Agents remain; every “必须/不得” has a verification method; official facts and RuleCast decisions are visibly separated. Fix inconsistencies in their owning document and rerun Steps 4 and 5.
 
 - [ ] **Step 7: 提交追踪与最终验收结果**
 
 ```bash
-git add docs/reviews/需求追踪矩阵.md docs/reviews/2026-08-16-需求说明书审查报告.md docs/superpowers/specs/2026-08-16-lingar-requirements-audit-design.md 需求说明书.md docs/product/规则模块目录.md docs/specs/规则生成与-Agent-适配规格.md docs/release/npm-发布清单.md
+git add docs/reviews/需求追踪矩阵.md docs/reviews/2026-08-16-需求说明书审查报告.md docs/superpowers/specs/2026-08-16-rulecast-requirements-audit-design.md 需求说明书.md docs/product/规则模块目录.md docs/specs/规则生成与-Agent-适配规格.md docs/release/npm-发布清单.md
 git commit -m "docs: complete requirements traceability review"
 ```
 

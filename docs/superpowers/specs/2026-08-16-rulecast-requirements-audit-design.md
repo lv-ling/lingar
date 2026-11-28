@@ -1,4 +1,4 @@
-# LingAR 需求文档审查与分层重构设计
+# RuleCast 需求文档审查与分层重构设计
 
 > 日期：2026-08-16  
 > 状态：书面规格已确认，文档整改已按实施计划完成
@@ -6,7 +6,7 @@
 
 ## 1. 目的
 
-本设计定义如何全面审查并重构 LingAR 的现有需求说明书。整改目标是消除遗漏、矛盾、歧义和不可执行要求，使文档能够直接支持后续技术规划、实现和验收。
+本设计定义如何全面审查并重构 RuleCast 的现有需求说明书。整改目标是消除遗漏、矛盾、歧义和不可执行要求，使文档能够直接支持后续技术规划、实现和验收。
 
 本次整改保留当前定义的 v1.0 产品范围：`init`、`add`、`remove`、`list`、`update`、`diff`、`doctor`、`target` 命令，以及 Cursor、Codex、Claude Code、Qoder 和 VS Code/GitHub Copilot 五种目标 Agent。审查可以指出范围带来的成本和风险，但不得静默将任何现有 v1.0 能力移入后续版本。
 
@@ -109,13 +109,13 @@
 
 ## 5. 产品状态模型
 
-LingAR 定义为声明式规则协调器。产品同时处理以下四类状态：
+RuleCast 定义为声明式规则协调器。产品同时处理以下四类状态：
 
 ### 5.1 官方目录
 
 当前已安装 CLI 随 npm 包携带的模块元数据、规则目录版本、依赖关系和官方规则正文。
 
-官方规则不复制到项目的 `.lingar/rules/`。CLI 在生成时从自身安装位置读取官方规则，并将选中内容编译到目标 Agent 的项目内适配文件；生成产物不得继续依赖 npm 包安装路径。
+官方规则不复制到项目的 `.rulecast/rules/`。CLI 在生成时从自身安装位置读取官方规则，并将选中内容编译到目标 Agent 的项目内适配文件；生成产物不得继续依赖 npm 包安装路径。
 
 官方规则和项目自定义规则都采用领域优先的目录规范：顶层为 `common`、`frontend` 或 `backend`；前端下一层为 `general`、语言、框架或技术；后端下一层为实现语言，v1 为 `java`，之后可继续按 `general`、框架或技术细分；最后一级文件名表达具体规则主题。
 
@@ -123,7 +123,7 @@ manifest 锁定初始化或最近一次 `update` 使用的 CLI 与官方规则�
 
 ### 5.2 期望状态
 
-`lingar.config.yaml` 声明规则正文语言、前端和后端领域、技术语言、框架、用户显式选择的模块、配置覆盖、项目相对的自定义规则目录和目标 Agent。规则正文语言使用 `ruleLanguage: zh-CN`，技术语言使用领域内的 `language`；后端配置使用 `domains.backend.language: java`，不再把 `java` 作为顶层领域。自定义规则目录默认是 `.lingar/rules/custom/`，且不得逃逸项目根目录。
+`rulecast.config.yaml` 声明规则正文语言、前端和后端领域、技术语言、框架、用户显式选择的模块、配置覆盖、项目相对的自定义规则目录和目标 Agent。规则正文语言使用 `ruleLanguage: zh-CN`，技术语言使用领域内的 `language`；后端配置使用 `domains.backend.language: java`，不再把 `java` 作为顶层领域。自定义规则目录默认是 `.rulecast/rules/custom/`，且不得逃逸项目根目录。
 
 ### 5.3 已生成状态
 
@@ -131,14 +131,14 @@ manifest 锁定初始化或最近一次 `update` 使用的 CLI 与官方规则�
 
 ### 5.4 文件系统实际状态
 
-目标项目中当前存在的 `.lingar/rules/custom/common/`、`.lingar/rules/custom/frontend/`、`.lingar/rules/custom/backend/`、Agent 适配文件、共享文件中的受管区块，以及必须保留的受管区块外用户内容。
+目标项目中当前存在的 `.rulecast/rules/custom/common/`、`.rulecast/rules/custom/frontend/`、`.rulecast/rules/custom/backend/`、Agent 适配文件、共享文件中的受管区块，以及必须保留的受管区块外用户内容。
 
 ### 5.5 有效规则集合
 
 一次协调使用的有效规则集合由以下内容组成：
 
 - 当前 CLI 中与 manifest 锁定版本一致、且被有效模块集合选中的官方规则。
-- `.lingar/rules/custom/` 中目录层级、frontmatter、ID 和 globs 均通过校验的项目自定义规则。
+- `.rulecast/rules/custom/` 中目录层级、frontmatter、ID 和 globs 均通过校验的项目自定义规则。
 - 项目配置中允许的规则选项覆盖。
 
 项目自定义规则必须参与 `diff`、`doctor` 和 `target sync`，并按领域和技术范围被引用或编译到所有相关的已启用 Agent 适配产物中。`common` 对前后端生效，`frontend` 与 `backend` 不得互相污染。共享文件受管区块外的用户内容只承诺保留，不承诺被其他 Agent 自动发现。
@@ -170,8 +170,8 @@ manifest 锁定初始化或最近一次 `update` 使用的 CLI 与官方规则�
 
 ### 7.1 所有权模型
 
-- LingAR 独占文件：由 manifest 记录。内容未漂移时可以确定性替换；发生手工修改时必须报告差异并获得授权。
-- 用户共享文件：例如既有 `AGENTS.md` 和 `CLAUDE.md`。LingAR 只能修改带版本标识的受管区块，区块外内容逐字节保留。
+- RuleCast 独占文件：由 manifest 记录。内容未漂移时可以确定性替换；发生手工修改时必须报告差异并获得授权。
+- 用户共享文件：例如既有 `AGENTS.md` 和 `CLAUDE.md`。RuleCast 只能修改带版本标识的受管区块，区块外内容逐字节保留。
 
 ### 7.2 写入流程
 
@@ -188,7 +188,7 @@ manifest 锁定初始化或最近一次 `update` 使用的 CLI 与官方规则�
 
 ### 7.3 共享 Agent 入口
 
-Codex 与 Qoder 都可能消费根 `AGENTS.md`。LingAR 只生成一份通用路由受管区块，Agent 专属内容进入各自目录。manifest 记录多个目标共同拥有同一生成产物，移除单个目标时不得误删仍被其他目标使用的内容。
+Codex 与 Qoder 都可能消费根 `AGENTS.md`。RuleCast 只生成一份通用路由受管区块，Agent 专属内容进入各自目录。manifest 记录多个目标共同拥有同一生成产物，移除单个目标时不得误删仍被其他目标使用的内容。
 
 ## 8. 验收与验证
 
@@ -212,7 +212,7 @@ Codex 与 Qoder 都可能消费根 `AGENTS.md`。LingAR 只生成一份通用路
 每个目标分别记录：
 
 - 官方支持的入口文件和作用域机制。
-- LingAR 生成的具体路径。
+- RuleCast 生成的具体路径。
 - 使用轻量引用还是内容编译。
 - 共享文件的合并策略。
 - 可自动化验证与必须人工验证的边界。

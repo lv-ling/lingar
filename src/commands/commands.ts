@@ -5,12 +5,12 @@ import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { baseModuleIds, catalogMap, loadCatalog, loadCatalogSync, normalizeModuleId, resolveModules } from '../catalog/catalog.js'
 import { CONFIG_PATH, explicitModulesFromConfig, readConfig, shortModuleName, validateConfig } from '../config/config.js'
-import { LingARError } from '../errors.js'
+import { RuleCastError } from '../errors.js'
 import { applyCoordination, prepareCoordination } from '../generation/coordinator.js'
 import { readManifest } from '../manifest/manifest.js'
 import { loadCustomRules } from '../rules/rules.js'
 import { formatPlan } from '../transaction/transaction.js'
-import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type LingARConfig, type RuleScope } from '../types.js'
+import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type RuleCastConfig, type RuleScope } from '../types.js'
 
 export interface CommandOptions {
   cwd: string
@@ -29,7 +29,7 @@ function resolveScope(options: CommandOptions): RuleScope {
 
 export async function runCommand(command: string, options: CommandOptions): Promise<number> {
   if (resolveScope(options) === 'global' && (options.values.has('frontend-root') || options.values.has('backend-root'))) {
-    throw new LingARError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+    throw new RuleCastError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
   }
   if (command === 'init') return initCommand(options)
   if (command === 'add') return addCommand(options)
@@ -39,7 +39,7 @@ export async function runCommand(command: string, options: CommandOptions): Prom
   if (command === 'diff') return diffCommand(options)
   if (command === 'doctor') return doctorCommand(options)
   if (command === 'target') return targetCommand(options)
-  throw new LingARError(`未知命令：${command}`, { errorCode: 'COMMAND_UNKNOWN' })
+  throw new RuleCastError(`未知命令：${command}`, { errorCode: 'COMMAND_UNKNOWN' })
 }
 
 async function initCommand(options: CommandOptions): Promise<number> {
@@ -55,7 +55,7 @@ async function initCommand(options: CommandOptions): Promise<number> {
 
 async function addCommand(options: CommandOptions): Promise<number> {
   const input = options.values.get('module') ?? options.positionals[0]
-  if (input === undefined) throw new LingARError('add 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  if (input === undefined) throw new RuleCastError('add 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
   const id = inferModuleId(input, catalog, config)
@@ -69,12 +69,12 @@ async function addCommand(options: CommandOptions): Promise<number> {
 
 async function removeCommand(options: CommandOptions): Promise<number> {
   const input = options.values.get('module') ?? options.positionals[0]
-  if (input === undefined) throw new LingARError('remove 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  if (input === undefined) throw new RuleCastError('remove 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
   const id = inferModuleId(input, catalog, config)
   if (isProtectedBaseModule(id, config, catalog)) {
-    throw new LingARError('基础语言/框架不能通过 remove 删除；请重新执行 init 调整领域', { errorCode: 'BASE_MODULE_REMOVE' })
+    throw new RuleCastError('基础语言/框架不能通过 remove 删除；请重新执行 init 调整领域', { errorCode: 'BASE_MODULE_REMOVE' })
   }
   const removed = removeModuleFromConfig(config, id, catalog)
   if (!removed) {
@@ -127,11 +127,11 @@ async function doctorCommand(options: CommandOptions): Promise<number> {
     const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: true })
     for (const file of prepared.plan.files.filter((item) => item.action !== 'skip')) problems.push(`${file.action}: ${file.path}`)
   } catch (error) {
-    if (error instanceof LingARError) problems.push(`${error.errorCode}: ${error.message}${error.path === undefined ? '' : ` (${error.path})`}`)
+    if (error instanceof RuleCastError) problems.push(`${error.errorCode}: ${error.message}${error.path === undefined ? '' : ` (${error.path})`}`)
     else throw error
   }
   if (problems.length === 0) {
-    console.log(scope === 'global' ? 'LingAR 全局状态健康。' : 'LingAR 项目状态健康。')
+    console.log(scope === 'global' ? 'RuleCast 全局状态健康。' : 'RuleCast 项目状态健康。')
     return 0
   }
   console.error(problems.join('\n'))
@@ -147,27 +147,27 @@ async function targetCommand(options: CommandOptions): Promise<number> {
     return 0
   }
   if (subcommand === 'sync') return syncCommand(options, false)
-  if (subcommand !== 'add' && subcommand !== 'remove') throw new LingARError(`未知 target 子命令：${subcommand}`, { errorCode: 'COMMAND_UNKNOWN' })
+  if (subcommand !== 'add' && subcommand !== 'remove') throw new RuleCastError(`未知 target 子命令：${subcommand}`, { errorCode: 'COMMAND_UNKNOWN' })
   const input = options.values.get('agent') ?? options.positionals[0]
-  if (input === undefined || !AGENTS.includes(input as Agent)) throw new LingARError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
+  if (input === undefined || !AGENTS.includes(input as Agent)) throw new RuleCastError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
   const agent = input as Agent
   const config = await readConfig(options.cwd, scope)
   if (subcommand === 'add') config.agents = [...new Set([...config.agents, agent])].sort()
   else config.agents = config.agents.filter((item) => item !== agent)
-  if (config.agents.length === 0) throw new LingARError('至少保留一个目标 Agent', { errorCode: 'AGENT_REQUIRED' })
+  if (config.agents.length === 0) throw new RuleCastError('至少保留一个目标 Agent', { errorCode: 'AGENT_REQUIRED' })
   const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force })
   await authorize(prepared.plan, options)
   printResult(await applyCoordination(options.cwd, config, prepared.plan))
   return 0
 }
 
-export function configFromOptions(options: CommandOptions, catalog: Catalog = loadCatalogSync()): LingARConfig {
+export function configFromOptions(options: CommandOptions, catalog: Catalog = loadCatalogSync()): RuleCastConfig {
   const scope = resolveScope(options)
   const commonFlag = options.flags.has('common')
   const frontend = options.flags.has('frontend')
   const backend = options.flags.has('backend')
   if (!commonFlag && !frontend && !backend) {
-    throw new LingARError('无 TTY 时必须指定 --common、--frontend 和/或 --backend', { errorCode: 'ARGUMENT_REQUIRED' })
+    throw new RuleCastError('无 TTY 时必须指定 --common、--frontend 和/或 --backend', { errorCode: 'ARGUMENT_REQUIRED' })
   }
   validateFixedOption(options, 'rule-language', 'zh-CN')
   const frontendLanguage = resolveLanguageOption(options, 'frontend-language', catalog.domains.frontend)
@@ -177,15 +177,15 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
   const backendFramework = resolveFrameworkOption(options, 'backend-framework', catalog.domains.backend, backendLanguage)
   const backendRoot = options.values.get('backend-root')
   if (scope === 'global' && (frontendRoot !== undefined || backendRoot !== undefined)) {
-    throw new LingARError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+    throw new RuleCastError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
   }
 
   const requestedAgents = csv(options.values.get('agents'))
   const agents = requestedAgents.length === 1 && requestedAgents[0] === 'auto' ? detectAgents(options.cwd, scope) : requestedAgents
-  if (requestedAgents.includes('auto') && requestedAgents.length !== 1) throw new LingARError('--agents auto 不能与显式 Agent 混用', { errorCode: 'AGENT_UNKNOWN' })
-  if (agents.length === 0 || !agents.every((agent) => AGENTS.includes(agent as Agent))) throw new LingARError('--agents 必须包含受支持目标', { errorCode: 'AGENT_UNKNOWN' })
+  if (requestedAgents.includes('auto') && requestedAgents.length !== 1) throw new RuleCastError('--agents auto 不能与显式 Agent 混用', { errorCode: 'AGENT_UNKNOWN' })
+  if (agents.length === 0 || !agents.every((agent) => AGENTS.includes(agent as Agent))) throw new RuleCastError('--agents 必须包含受支持目标', { errorCode: 'AGENT_UNKNOWN' })
 
-  const draftContext: LingARConfig = {
+  const draftContext: RuleCastConfig = {
     version: 1,
     ...(scope === 'global' ? { scope: 'global' } : {}),
     ruleLanguage: 'zh-CN',
@@ -195,7 +195,7 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
       ...(backend ? { backend: { language: backendLanguage, ...(backendFramework === undefined ? {} : { framework: backendFramework }), modules: [] } } : {}),
     },
     agents: agents as Agent[],
-    customRulesDir: '.lingar/rules/custom',
+    customRulesDir: '.rulecast/rules/custom',
   }
 
   const rawModules = csv(options.values.get('modules'))
@@ -208,10 +208,10 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
     if (resolvedId.startsWith('common.')) {
       commonModules.push(shortModuleName(resolvedId, undefined, catalog))
     } else if (resolvedId.startsWith('frontend.')) {
-      if (!frontend) throw new LingARError(`项目未启用 frontend 领域：${resolvedId}`, { errorCode: 'DOMAIN_DISABLED' })
+      if (!frontend) throw new RuleCastError(`项目未启用 frontend 领域：${resolvedId}`, { errorCode: 'DOMAIN_DISABLED' })
       frontendModules.push(shortModuleName(resolvedId, frontendLanguage, catalog))
     } else if (resolvedId.startsWith('backend.')) {
-      if (!backend) throw new LingARError(`项目未启用 backend 领域：${resolvedId}`, { errorCode: 'DOMAIN_DISABLED' })
+      if (!backend) throw new RuleCastError(`项目未启用 backend 领域：${resolvedId}`, { errorCode: 'DOMAIN_DISABLED' })
       assertBackendModuleLanguage(resolvedId, backendLanguage, catalog)
       backendModules.push(shortModuleName(resolvedId, backendLanguage, catalog))
     } else if (frontend) {
@@ -260,21 +260,21 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
         : {}),
     },
     agents,
-    customRulesDir: '.lingar/rules/custom',
+    customRulesDir: '.rulecast/rules/custom',
   }
   return validateConfig(raw, catalog)
 }
 
 function validateFixedOption(options: CommandOptions, name: string, expected: string): void {
   const value = options.values.get(name)
-  if (value !== undefined && value !== expected) throw new LingARError(`--${name} 只支持 ${expected}`, { errorCode: 'ARGUMENT_INVALID' })
+  if (value !== undefined && value !== expected) throw new RuleCastError(`--${name} 只支持 ${expected}`, { errorCode: 'ARGUMENT_INVALID' })
 }
 
 function resolveLanguageOption(options: CommandOptions, optionName: string, domainSpec: CatalogDomainDefinition): string {
   const value = options.values.get(optionName)
   if (value === undefined) return domainSpec.defaultLanguage
   if (domainSpec.languages[value] === undefined) {
-    throw new LingARError(`--${optionName} 不受支持：${value}（可选：${Object.keys(domainSpec.languages).join(', ')}）`, { errorCode: 'ARGUMENT_INVALID' })
+    throw new RuleCastError(`--${optionName} 不受支持：${value}（可选：${Object.keys(domainSpec.languages).join(', ')}）`, { errorCode: 'ARGUMENT_INVALID' })
   }
   return value
 }
@@ -290,7 +290,7 @@ function resolveFrameworkOption(options: CommandOptions, optionName: string, dom
   if (value === 'none') return undefined
   if (langSpec.frameworks[value] === undefined) {
     const supported = [...Object.keys(langSpec.frameworks), 'none']
-    throw new LingARError(`--${optionName} 不受支持：${value}（可选：${supported.join(', ')}）`, { errorCode: 'ARGUMENT_INVALID' })
+    throw new RuleCastError(`--${optionName} 不受支持：${value}（可选：${supported.join(', ')}）`, { errorCode: 'ARGUMENT_INVALID' })
   }
   return value
 }
@@ -310,11 +310,11 @@ function detectAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[
     if (existsSync(path.join(projectRoot, '.qoder'))) detected.push('qoder')
     if (existsSync(path.join(projectRoot, '.github/copilot-instructions.md')) || existsSync(path.join(projectRoot, '.github/instructions'))) detected.push('vscode')
   }
-  if (detected.length === 0) throw new LingARError('未检测到 Agent 痕迹；请显式提供 --agents', { errorCode: 'AGENT_AUTO_EMPTY' })
+  if (detected.length === 0) throw new RuleCastError('未检测到 Agent 痕迹；请显式提供 --agents', { errorCode: 'AGENT_AUTO_EMPTY' })
   return detected
 }
 
-async function interactiveConfig(options: CommandOptions, catalog: Catalog): Promise<LingARConfig> {
+async function interactiveConfig(options: CommandOptions, catalog: Catalog): Promise<RuleCastConfig> {
   if (options.flags.has('common') || options.flags.has('frontend') || options.flags.has('backend')) {
     return configFromOptions(options, catalog)
   }
@@ -336,17 +336,17 @@ async function authorize(plan: Awaited<ReturnType<typeof prepareCoordination>>['
   console.log(formatPlan(plan))
   if (!plan.files.some((file) => file.action !== 'skip')) return
   if (options.yes) return
-  if (!process.stdin.isTTY) throw new LingARError('无 TTY 写入需要 --yes 确认显示的计划', { exitCode: 2, errorCode: 'CONFIRMATION_REQUIRED' })
+  if (!process.stdin.isTTY) throw new RuleCastError('无 TTY 写入需要 --yes 确认显示的计划', { exitCode: 2, errorCode: 'CONFIRMATION_REQUIRED' })
   const rl = createInterface({ input: stdin, output: stdout })
   try {
     const answer = await rl.question('执行以上写入计划？[y/N] ')
-    if (!/^y(?:es)?$/iu.test(answer.trim())) throw new LingARError('用户取消写入', { exitCode: 2, errorCode: 'CANCELLED' })
+    if (!/^y(?:es)?$/iu.test(answer.trim())) throw new RuleCastError('用户取消写入', { exitCode: 2, errorCode: 'CANCELLED' })
   } finally {
     rl.close()
   }
 }
 
-export function inferModuleId(input: string, catalog: Catalog = loadCatalogSync(), config?: LingARConfig): string {
+export function inferModuleId(input: string, catalog: Catalog = loadCatalogSync(), config?: RuleCastConfig): string {
   const ids = catalog.modules.map((module) => module.id)
   const idSet = new Set(ids)
   if (idSet.has(input)) return input
@@ -371,7 +371,7 @@ export function inferModuleId(input: string, catalog: Catalog = loadCatalogSync(
     }
     if (enabledCandidates.size === 1) return [...enabledCandidates][0]!
     if (enabledCandidates.size > 1) {
-      throw new LingARError(`模块短名称不唯一，请使用 canonical ID：${[...enabledCandidates].join(', ')}`, { errorCode: 'MODULE_AMBIGUOUS' })
+      throw new RuleCastError(`模块短名称不唯一，请使用 canonical ID：${[...enabledCandidates].join(', ')}`, { errorCode: 'MODULE_AMBIGUOUS' })
     }
   }
 
@@ -384,14 +384,14 @@ export function inferModuleId(input: string, catalog: Catalog = loadCatalogSync(
     if (config !== undefined && config.domains.frontend === undefined && matches.every((id) => id.startsWith('frontend.'))) {
       return matches[0]!
     }
-    throw new LingARError(`模块短名称不唯一，请使用 canonical ID：${matches.join(', ')}`, { errorCode: 'MODULE_AMBIGUOUS' })
+    throw new RuleCastError(`模块短名称不唯一，请使用 canonical ID：${matches.join(', ')}`, { errorCode: 'MODULE_AMBIGUOUS' })
   }
   return input
 }
 
-export function addModuleToConfig(config: LingARConfig, id: string, catalog: Catalog = loadCatalogSync()): void {
+export function addModuleToConfig(config: RuleCastConfig, id: string, catalog: Catalog = loadCatalogSync()): void {
   if (!catalogMap(catalog).has(id)) {
-    throw new LingARError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+    throw new RuleCastError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
   }
   if (id.startsWith('common.')) {
     config.domains.common ??= { modules: [] }
@@ -399,22 +399,22 @@ export function addModuleToConfig(config: LingARConfig, id: string, catalog: Cat
     return
   }
   if (id.startsWith('frontend.')) {
-    if (config.domains.frontend === undefined) throw new LingARError('项目未启用 frontend 领域', { errorCode: 'DOMAIN_DISABLED' })
+    if (config.domains.frontend === undefined) throw new RuleCastError('项目未启用 frontend 领域', { errorCode: 'DOMAIN_DISABLED' })
     if (explicitModulesFromConfig(config, catalog).includes(id)) return
     config.domains.frontend.modules = [...new Set([...config.domains.frontend.modules, shortModuleName(id, config.domains.frontend.language, catalog)])].sort()
     return
   }
   if (id.startsWith('backend.')) {
-    if (config.domains.backend === undefined) throw new LingARError('项目未启用 backend 领域', { errorCode: 'DOMAIN_DISABLED' })
+    if (config.domains.backend === undefined) throw new RuleCastError('项目未启用 backend 领域', { errorCode: 'DOMAIN_DISABLED' })
     assertBackendModuleLanguage(id, config.domains.backend.language, catalog)
     if (explicitModulesFromConfig(config, catalog).includes(id)) return
     config.domains.backend.modules = [...new Set([...config.domains.backend.modules, shortModuleName(id, config.domains.backend.language, catalog)])].sort()
     return
   }
-  throw new LingARError(`未知或不可添加模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+  throw new RuleCastError(`未知或不可添加模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
 }
 
-export function removeModuleFromConfig(config: LingARConfig, id: string, catalog: Catalog = loadCatalogSync()): boolean {
+export function removeModuleFromConfig(config: RuleCastConfig, id: string, catalog: Catalog = loadCatalogSync()): boolean {
   if (id.startsWith('common.')) {
     if (config.domains.common === undefined) return false
     const before = config.domains.common.modules.length
@@ -424,7 +424,7 @@ export function removeModuleFromConfig(config: LingARConfig, id: string, catalog
     const changed = before !== config.domains.common.modules.length
     if (config.domains.common.modules.length === 0) {
       if (config.domains.frontend === undefined && config.domains.backend === undefined) {
-        throw new LingARError('至少保留一个已启用模块或领域', { errorCode: 'CONFIG_INVALID' })
+        throw new RuleCastError('至少保留一个已启用模块或领域', { errorCode: 'CONFIG_INVALID' })
       }
       delete config.domains.common
     }
@@ -447,7 +447,7 @@ export function removeModuleFromConfig(config: LingARConfig, id: string, catalog
   return false
 }
 
-function isProtectedBaseModule(id: string, config: LingARConfig, catalog: Catalog): boolean {
+function isProtectedBaseModule(id: string, config: RuleCastConfig, catalog: Catalog): boolean {
   const baseIds = baseModuleIds(catalog)
   if (!baseIds.has(id)) return false
   if (id.startsWith('frontend.') && config.domains.frontend !== undefined) {
@@ -469,7 +469,7 @@ function assertBackendModuleLanguage(id: string, configuredLanguage: string, cat
   const rest = id.slice('backend.'.length)
   const firstSegment = rest.split('.')[0]!
   if (catalog.domains.backend.languages[firstSegment] !== undefined && firstSegment !== configuredLanguage) {
-    throw new LingARError(`模块 ${id} 需要后端语言 ${firstSegment}，当前配置为 ${configuredLanguage}`, { errorCode: 'DOMAIN_LANGUAGE_MISMATCH' })
+    throw new RuleCastError(`模块 ${id} 需要后端语言 ${firstSegment}，当前配置为 ${configuredLanguage}`, { errorCode: 'DOMAIN_LANGUAGE_MISMATCH' })
   }
 }
 

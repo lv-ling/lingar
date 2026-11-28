@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { resolveGlobalRoot, resolveProjectRoot } from './config/projectRoot.js'
 import { runCommand, type CommandOptions } from './commands/commands.js'
-import { asLingARError, LingARError } from './errors.js'
+import { asRuleCastError, RuleCastError } from './errors.js'
 
 const VERSION = '1.0.0'
-const HELP = `LingAR ${VERSION}
+const HELP = `RuleCast ${VERSION}
 
-用法：lingar <command> [options]
+用法：rulecast <command> [options]
 
 命令：
   init                 初始化项目或全局规则
@@ -35,7 +35,7 @@ const HELP = `LingAR ${VERSION}
   --agents <names|auto>           目标 Agent 列表
 
 全局选项：
-  -g, --global         使用用户级全局目录（默认 ~，可通过 LINGAR_GLOBAL_HOME 覆盖）
+  -g, --global         使用用户级全局目录（默认 ~，可通过 RULECAST_GLOBAL_HOME 覆盖）
   --cwd <path>         显式项目根（不能与 -g/--global 同时使用）
   --yes                确认已显示写入计划
   --with-deps          允许补齐必需依赖
@@ -60,10 +60,10 @@ async function main(): Promise<void> {
     }
     const isGlobal = parsed.flags.has('global')
     if (isGlobal && parsed.values.has('cwd')) {
-      throw new LingARError('选项冲突：--global 与 --cwd 不能同时使用', { errorCode: 'ARGUMENT_CONFLICT' })
+      throw new RuleCastError('选项冲突：--global 与 --cwd 不能同时使用', { errorCode: 'ARGUMENT_CONFLICT' })
     }
     if (isGlobal && (parsed.values.has('frontend-root') || parsed.values.has('backend-root'))) {
-      throw new LingARError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+      throw new RuleCastError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
     }
     const cwd = isGlobal ? await resolveGlobalRoot() : await resolveProjectRoot(parsed.values.get('cwd'))
     const options: CommandOptions = {
@@ -78,7 +78,7 @@ async function main(): Promise<void> {
     }
     process.exitCode = await runCommand(parsed.command, options)
   } catch (error) {
-    const failure = asLingARError(error)
+    const failure = asRuleCastError(error)
     console.error(`[${failure.errorCode}] ${failure.message}`)
     if (failure.path !== undefined) console.error(`路径：${failure.path}`)
     if (failure.recovery !== undefined) console.error(`恢复：${failure.recovery}`)
@@ -119,20 +119,20 @@ function parseArguments(args: string[]): { command?: string; positionals: string
       if (valueOptions.has(rawName!)) {
         const value = inlineValue ?? args[index + 1]
         if (value === undefined || (inlineValue === undefined && value.startsWith('-'))) {
-          throw new LingARError(`选项 --${rawName} 缺少值`, { errorCode: 'ARGUMENT_REQUIRED' })
+          throw new RuleCastError(`选项 --${rawName} 缺少值`, { errorCode: 'ARGUMENT_REQUIRED' })
         }
         values.set(rawName!, value)
         if (inlineValue === undefined) index += 1
       } else if (booleanOptions.has(rawName!)) {
-        if (inlineValue !== undefined) throw new LingARError(`选项 --${rawName} 不接受参数值`, { errorCode: 'ARGUMENT_INVALID' })
+        if (inlineValue !== undefined) throw new RuleCastError(`选项 --${rawName} 不接受参数值`, { errorCode: 'ARGUMENT_INVALID' })
         flags.add(rawName!)
       } else {
-        throw new LingARError(`未知选项：--${rawName}`, { errorCode: 'ARGUMENT_UNKNOWN' })
+        throw new RuleCastError(`未知选项：--${rawName}`, { errorCode: 'ARGUMENT_UNKNOWN' })
       }
     } else if (argument.startsWith('-') && argument.length > 1) {
       for (const shortFlag of argument.slice(1)) {
         const mapped = shortBooleanOptions.get(shortFlag)
-        if (mapped === undefined) throw new LingARError(`未知选项：-${shortFlag}`, { errorCode: 'ARGUMENT_UNKNOWN' })
+        if (mapped === undefined) throw new RuleCastError(`未知选项：-${shortFlag}`, { errorCode: 'ARGUMENT_UNKNOWN' })
         flags.add(mapped)
       }
     } else if (command === undefined) command = argument

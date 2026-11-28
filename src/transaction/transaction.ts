@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { extractManagedBlock, mergeManagedBlock, removeManagedBlock } from '../adapters/adapters.js'
-import { LingARError } from '../errors.js'
+import { RuleCastError } from '../errors.js'
 import { MANIFEST_PATH, serializeManifest, sha256 } from '../manifest/manifest.js'
 import type { CandidateFile, CoordinationPlan, Manifest, PlannedFile } from '../types.js'
 import { assertNoSymlinkAncestors } from '../config/safePath.js'
@@ -21,7 +21,7 @@ export async function createPlan(projectRoot: string, candidates: CandidateFile[
     } else {
       if (old !== undefined && existing !== undefined) assertHash(candidate.path, existing, old.hash, force)
       if (old === undefined && existing !== undefined && !force) {
-        throw new LingARError(`目标文件已存在且不属于 LingAR：${candidate.path}`, { exitCode: 2, errorCode: 'FILE_CONFLICT', path: candidate.path, recovery: '检查差异后使用 --force 授权备份与覆盖。' })
+        throw new RuleCastError(`目标文件已存在且不属于 RuleCast：${candidate.path}`, { exitCode: 2, errorCode: 'FILE_CONFLICT', path: candidate.path, recovery: '检查差异后使用 --force 授权备份与覆盖。' })
       }
       finalContent = candidate.content
     }
@@ -56,9 +56,9 @@ export async function createPlan(projectRoot: string, candidates: CandidateFile[
 
 export async function commitPlan(projectRoot: string, plan: CoordinationPlan, configContent?: string, options: { failAfterWrites?: number } = {}): Promise<{ backupDirectory?: string; changed: number }> {
   const operations: Operation[] = []
-  const existingConfig = configContent === undefined ? undefined : await readOptional(projectRoot, '.lingar/lingar.config.yaml')
+  const existingConfig = configContent === undefined ? undefined : await readOptional(projectRoot, '.rulecast/rulecast.config.yaml')
   if (configContent !== undefined && existingConfig !== configContent) {
-    operations.push({ path: '.lingar/lingar.config.yaml', action: existingConfig === undefined ? 'add' : 'modify', content: configContent, ...(existingConfig === undefined ? {} : { previousContent: existingConfig }) })
+    operations.push({ path: '.rulecast/rulecast.config.yaml', action: existingConfig === undefined ? 'add' : 'modify', content: configContent, ...(existingConfig === undefined ? {} : { previousContent: existingConfig }) })
   }
   for (const file of plan.files) {
     if (file.action === 'skip') continue
@@ -71,7 +71,7 @@ export async function commitPlan(projectRoot: string, plan: CoordinationPlan, co
   if (oldManifest !== manifestContent) operations.push({ path: MANIFEST_PATH, action: oldManifest === undefined ? 'add' : 'modify', content: manifestContent, ...(oldManifest === undefined ? {} : { previousContent: oldManifest }) })
   if (operations.length === 0) return { changed: 0 }
 
-  const backupDirectory = `.lingar/backups/${operationId()}`
+  const backupDirectory = `.rulecast/backups/${operationId()}`
   const absoluteBackup = path.join(projectRoot, backupDirectory)
   await assertNoSymlinkAncestors(projectRoot, backupDirectory)
   await mkdir(absoluteBackup, { recursive: true })
@@ -108,7 +108,7 @@ export async function commitPlan(projectRoot: string, plan: CoordinationPlan, co
         failures.push(operation.path)
       }
     }
-    throw new LingARError(failures.length === 0 ? '写入失败，已恢复操作前状态' : `写入及回滚失败：${failures.join(', ')}`, {
+    throw new RuleCastError(failures.length === 0 ? '写入失败，已恢复操作前状态' : `写入及回滚失败：${failures.join(', ')}`, {
       exitCode: 3,
       errorCode: failures.length === 0 ? 'TRANSACTION_ROLLED_BACK' : 'ROLLBACK_FAILED',
       recovery: `备份位于 ${backupDirectory}`,
@@ -124,7 +124,7 @@ export function formatPlan(plan: CoordinationPlan): string {
 
 function assertHash(filePath: string, content: string | undefined, expected: string, force: boolean): void {
   if (content !== undefined && sha256(content) === expected) return
-  if (!force) throw new LingARError(`检测到受管文件漂移：${filePath}`, { exitCode: 2, errorCode: 'FILE_DRIFT', path: filePath, recovery: '先检查 diff；确认覆盖时使用 --force。' })
+  if (!force) throw new RuleCastError(`检测到受管文件漂移：${filePath}`, { exitCode: 2, errorCode: 'FILE_DRIFT', path: filePath, recovery: '先检查 diff；确认覆盖时使用 --force。' })
 }
 
 async function applyOperation(projectRoot: string, operation: Operation): Promise<void> {
@@ -155,7 +155,7 @@ async function pruneEmptyDirectories(projectRoot: string, startDirectory: string
 
 async function atomicWrite(target: string, content: string): Promise<void> {
   await mkdir(path.dirname(target), { recursive: true })
-  const temporary = `${target}.lingar-${process.pid}-${randomBytes(4).toString('hex')}.tmp`
+  const temporary = `${target}.rulecast-${process.pid}-${randomBytes(4).toString('hex')}.tmp`
   await writeFile(temporary, content, { encoding: 'utf8', mode: 0o600 })
   await rename(temporary, target)
 }
@@ -171,10 +171,10 @@ async function readOptional(projectRoot: string, relativePath: string): Promise<
 }
 
 function safeTarget(projectRoot: string, relativePath: string): string {
-  if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes('..')) throw new LingARError(`路径逃逸项目根：${relativePath}`, { errorCode: 'PATH_ESCAPE' })
+  if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes('..')) throw new RuleCastError(`路径逃逸项目根：${relativePath}`, { errorCode: 'PATH_ESCAPE' })
   const target = path.resolve(projectRoot, relativePath)
   const relative = path.relative(path.resolve(projectRoot), target)
-  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new LingARError(`路径逃逸项目根：${relativePath}`, { errorCode: 'PATH_ESCAPE' })
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new RuleCastError(`路径逃逸项目根：${relativePath}`, { errorCode: 'PATH_ESCAPE' })
   return target
 }
 

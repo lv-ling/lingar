@@ -1,8 +1,8 @@
-import { LingARError } from '../errors.js'
+import { RuleCastError } from '../errors.js'
 import type { Agent, CandidateFile, RuleScope, RuleSource } from '../types.js'
 
-const START = '<!-- lingar:managed:start routing-v1 -->'
-const END = '<!-- lingar:managed:end routing-v1 -->'
+const START = '<!-- rulecast:managed:start routing-v1 -->'
+const END = '<!-- rulecast:managed:end routing-v1 -->'
 
 export function renderAgentFiles(agents: Agent[], rules: RuleSource[], scope: RuleScope = 'project'): CandidateFile[] {
   const files: CandidateFile[] = []
@@ -26,7 +26,7 @@ export function mergeManagedBlock(existing: string | undefined, block: string): 
   const endCount = existing.split(END).length - 1
   if (startCount === 0 && endCount === 0) return `${existing.trimEnd()}\n\n${block}`
   if (startCount !== 1 || endCount !== 1 || existing.indexOf(START) > existing.indexOf(END)) {
-    throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+    throw new RuleCastError('共享文件的 RuleCast 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
   }
   const start = existing.indexOf(START)
   const end = existing.indexOf(END) + END.length
@@ -37,7 +37,7 @@ export function extractManagedBlock(content: string): string | undefined {
   const start = content.indexOf(START)
   const end = content.indexOf(END)
   if (start < 0 && end < 0) return undefined
-  if (start < 0 || end < start) throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+  if (start < 0 || end < start) throw new RuleCastError('共享文件的 RuleCast 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
   return `${content.slice(start, end + END.length).trimEnd()}\n`
 }
 
@@ -45,14 +45,14 @@ export function removeManagedBlock(content: string): string {
   const start = content.indexOf(START)
   const end = content.indexOf(END)
   if (start < 0 && end < 0) return content
-  if (start < 0 || end < start) throw new LingARError('共享文件的 LingAR 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
+  if (start < 0 || end < start) throw new RuleCastError('共享文件的 RuleCast 受管标记损坏', { exitCode: 2, errorCode: 'MANAGED_BLOCK_INVALID' })
   return `${content.slice(0, start).trimEnd()}\n${content.slice(end + END.length).trimStart()}`.trim()
 }
 
 function renderCursor(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   if (scope === 'global') {
     return rules.map((rule) => {
-      const skillName = `lingar-${slug(rule.id)}`
+      const skillName = `rulecast-${slug(rule.id)}`
       return {
         path: `.cursor/skills/${skillName}/SKILL.md`,
         kind: 'exclusive',
@@ -63,7 +63,7 @@ function renderCursor(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
     })
   }
   return rules.map((rule) => ({
-    path: `.cursor/rules/lingar-${slug(rule.id)}.mdc`,
+    path: `.cursor/rules/rulecast-${slug(rule.id)}.mdc`,
     kind: 'exclusive',
     owners: ['cursor'],
     sources: [rule.source],
@@ -73,7 +73,7 @@ function renderCursor(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
 
 function renderCodex(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const files: CandidateFile[] = rules.map((rule) => ({
-    path: `.lingar/rules/codex/lingar-${slug(rule.id)}.md`,
+    path: `.rulecast/rules/codex/rulecast-${slug(rule.id)}.md`,
     kind: 'exclusive',
     owners: ['codex'],
     sources: [rule.source],
@@ -87,7 +87,7 @@ function renderCodex(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
 
 function renderClaude(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const files: CandidateFile[] = rules.map((rule) => ({
-    path: `.claude/rules/lingar/${slug(rule.id)}.md`,
+    path: `.claude/rules/rulecast/${slug(rule.id)}.md`,
     kind: 'exclusive',
     owners: ['claude'],
     sources: [rule.source],
@@ -107,14 +107,14 @@ function renderClaude(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
 
 function renderQoder(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const files = rules.map((rule): CandidateFile => ({
-    path: `.qoder/rules/lingar/${slug(rule.id)}.md`,
+    path: `.qoder/rules/rulecast/${slug(rule.id)}.md`,
     kind: 'exclusive',
     owners: ['qoder'],
     sources: [rule.source],
     content: `---\ntype: specific-files\nfiles:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
   }))
   const size = files.reduce((total, file) => total + file.content.length, 0)
-  if (size > 100_000) throw new LingARError('Qoder 活跃规则总字符数超过 100,000', { errorCode: 'QODER_SIZE_LIMIT' })
+  if (size > 100_000) throw new RuleCastError('Qoder 活跃规则总字符数超过 100,000', { errorCode: 'QODER_SIZE_LIMIT' })
   if (scope === 'global') {
     files.push(renderGlobalQoderAgentsBlock(rules))
   }
@@ -125,7 +125,7 @@ function renderCopilot(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
   const instructionsDir = scope === 'global' ? '.copilot/instructions' : '.github/instructions'
   const summaryPath = scope === 'global' ? '.copilot/copilot-instructions.md' : '.github/copilot-instructions.md'
   const files: CandidateFile[] = rules.map((rule) => ({
-    path: `${instructionsDir}/lingar-${slug(rule.id)}.instructions.md`,
+    path: `${instructionsDir}/rulecast-${slug(rule.id)}.instructions.md`,
     kind: 'exclusive',
     owners: ['vscode'],
     sources: [rule.source],
@@ -144,37 +144,37 @@ function renderCopilot(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
 function renderAgentsBlock(owners: ('codex' | 'qoder')[], rules: RuleSource[]): CandidateFile {
   const lines = [
     START,
-    `# LingAR 路由（Codex/Qoder：${owners.join(', ')}）`,
+    `# RuleCast 路由（Codex/Qoder：${owners.join(', ')}）`,
     '',
-    '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。',
+    '以下内容由 RuleCast 管理；项目自定义规则优先于同主题官方规则。',
   ]
   if (owners.includes('codex')) {
-    lines.push('', 'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `.lingar/rules/codex/` 文件。')
+    lines.push('', 'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `.rulecast/rules/codex/` 文件。')
   }
   if (owners.includes('qoder')) {
-    lines.push('', 'Qoder 详细规则位于 `.qoder/rules/lingar/`，由其文件作用域机制加载。')
+    lines.push('', 'Qoder 详细规则位于 `.qoder/rules/rulecast/`，由其文件作用域机制加载。')
   }
   lines.push('')
   for (const rule of rules) {
     lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`)
-    if (owners.includes('codex')) lines.push('', `Codex 规则：.lingar/rules/codex/lingar-${slug(rule.id)}.md`)
-    if (owners.includes('qoder')) lines.push('', `Qoder 规则：.qoder/rules/lingar/${slug(rule.id)}.md`)
+    if (owners.includes('codex')) lines.push('', `Codex 规则：.rulecast/rules/codex/rulecast-${slug(rule.id)}.md`)
+    if (owners.includes('qoder')) lines.push('', `Qoder 规则：.qoder/rules/rulecast/${slug(rule.id)}.md`)
     lines.push('')
   }
   lines.push(END, '')
   const content = lines.join('\n')
-  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new LingARError('根 AGENTS.md LingAR 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
+  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new RuleCastError('根 AGENTS.md RuleCast 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
   return { path: 'AGENTS.md', kind: 'managed-block', owners, sources: rules.map((rule) => rule.source), content }
 }
 
 function renderGlobalCodexAgentsBlock(rules: RuleSource[]): CandidateFile {
   const lines = [
     START,
-    '# LingAR 路由（Codex）',
+    '# RuleCast 路由（Codex）',
     '',
-    '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。',
+    '以下内容由 RuleCast 管理；全局自定义规则优先于同主题官方规则。',
     '',
-    'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `~/.lingar/rules/codex/` 文件。',
+    'Codex 详细规则不会自动加载；修改匹配文件前，必须读取下列对应的 `~/.rulecast/rules/codex/` 文件。',
     '',
   ]
   for (const rule of rules) {
@@ -183,24 +183,24 @@ function renderGlobalCodexAgentsBlock(rules: RuleSource[]): CandidateFile {
       '',
       `适用：${rule.globs.join(', ')}`,
       '',
-      `Codex 规则：~/.lingar/rules/codex/lingar-${slug(rule.id)}.md`,
+      `Codex 规则：~/.rulecast/rules/codex/rulecast-${slug(rule.id)}.md`,
       '',
     )
   }
   lines.push(END, '')
   const content = lines.join('\n')
-  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new LingARError('全局 .codex/AGENTS.md LingAR 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
+  if (Buffer.byteLength(content, 'utf8') > 32 * 1024) throw new RuleCastError('全局 .codex/AGENTS.md RuleCast 区块超过 32 KiB', { errorCode: 'CODEX_SIZE_LIMIT' })
   return { path: '.codex/AGENTS.md', kind: 'managed-block', owners: ['codex'], sources: rules.map((rule) => rule.source), content }
 }
 
 function renderGlobalQoderAgentsBlock(rules: RuleSource[]): CandidateFile {
   const lines = [
     START,
-    '# LingAR 路由（Qoder）',
+    '# RuleCast 路由（Qoder）',
     '',
-    '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。',
+    '以下内容由 RuleCast 管理；全局自定义规则优先于同主题官方规则。',
     '',
-    'Qoder 详细规则位于 `~/.qoder/rules/lingar/`，由其文件作用域机制加载。',
+    'Qoder 详细规则位于 `~/.qoder/rules/rulecast/`，由其文件作用域机制加载。',
     '',
   ]
   for (const rule of rules) {
@@ -209,7 +209,7 @@ function renderGlobalQoderAgentsBlock(rules: RuleSource[]): CandidateFile {
       '',
       `适用：${rule.globs.join(', ')}`,
       '',
-      `Qoder 规则：~/.qoder/rules/lingar/${slug(rule.id)}.md`,
+      `Qoder 规则：~/.qoder/rules/rulecast/${slug(rule.id)}.md`,
       '',
     )
   }
@@ -219,9 +219,9 @@ function renderGlobalQoderAgentsBlock(rules: RuleSource[]): CandidateFile {
 
 function managedBlock(target: string, rules: RuleSource[], scope: RuleScope = 'project'): string {
   const summary = scope === 'global'
-    ? '以下内容由 LingAR 管理；全局自定义规则优先于同主题官方规则。'
-    : '以下内容由 LingAR 管理；项目自定义规则优先于同主题官方规则。'
-  const lines = [START, `# LingAR 路由（${target}）`, '', summary, '']
+    ? '以下内容由 RuleCast 管理；全局自定义规则优先于同主题官方规则。'
+    : '以下内容由 RuleCast 管理；项目自定义规则优先于同主题官方规则。'
+  const lines = [START, `# RuleCast 路由（${target}）`, '', summary, '']
   for (const rule of rules) {
     lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
     lines.push(`来源：${rule.source}`, '')

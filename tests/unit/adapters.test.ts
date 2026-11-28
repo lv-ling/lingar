@@ -47,7 +47,7 @@ test('all adapters render project-relative deterministic files', () => {
   const files = renderAgentFiles(['cursor', 'codex', 'claude', 'qoder', 'vscode'], [scopedRule])
   assert.ok(files.some((file) => file.path.endsWith('.mdc')))
   assert.ok(files.some((file) => file.path === 'AGENTS.md' && file.owners.length === 2))
-  assert.ok(files.some((file) => file.path === '.lingar/rules/codex/lingar-frontend-typescript.md'))
+  assert.ok(files.some((file) => file.path === '.rulecast/rules/codex/rulecast-frontend-typescript.md'))
   assert.ok(files.some((file) => file.path === 'CLAUDE.md'))
   assert.ok(files.some((file) => file.path.endsWith('.instructions.md')))
   assert.ok(files.every((file) => !file.path.startsWith('/')))
@@ -55,10 +55,10 @@ test('all adapters render project-relative deterministic files', () => {
 
 test('cursor sets alwaysApply true only on common.* and custom.common.* rules', () => {
   const files = renderAgentFiles(['cursor'], [commonRule, customCommonRule, scopedRule, misleadingFrontendRule])
-  const commonCursor = files.find((file) => file.path === '.cursor/rules/lingar-common-security.mdc')!.content
-  const customCommonCursor = files.find((file) => file.path === '.cursor/rules/lingar-custom-common-audit.mdc')!.content
-  const scopedCursor = files.find((file) => file.path === '.cursor/rules/lingar-frontend-typescript.mdc')!.content
-  const misleadingCursor = files.find((file) => file.path === '.cursor/rules/lingar-frontend-common-widgets.mdc')!.content
+  const commonCursor = files.find((file) => file.path === '.cursor/rules/rulecast-common-security.mdc')!.content
+  const customCommonCursor = files.find((file) => file.path === '.cursor/rules/rulecast-custom-common-audit.mdc')!.content
+  const scopedCursor = files.find((file) => file.path === '.cursor/rules/rulecast-frontend-typescript.mdc')!.content
+  const misleadingCursor = files.find((file) => file.path === '.cursor/rules/rulecast-frontend-common-widgets.mdc')!.content
 
   assert.match(commonCursor, /^alwaysApply: true$/mu)
   assert.match(customCommonCursor, /^alwaysApply: true$/mu)
@@ -68,9 +68,9 @@ test('cursor sets alwaysApply true only on common.* and custom.common.* rules', 
 
 test('claude omits paths frontmatter for universal **/* rules and preserves paths for file-scoped rules', () => {
   const files = renderAgentFiles(['claude'], [commonRule, customCommonRule, scopedRule])
-  const commonClaude = files.find((file) => file.path === '.claude/rules/lingar/common-security.md')!.content
-  const customCommonClaude = files.find((file) => file.path === '.claude/rules/lingar/custom-common-audit.md')!.content
-  const scopedClaude = files.find((file) => file.path === '.claude/rules/lingar/frontend-typescript.md')!.content
+  const commonClaude = files.find((file) => file.path === '.claude/rules/rulecast/common-security.md')!.content
+  const customCommonClaude = files.find((file) => file.path === '.claude/rules/rulecast/custom-common-audit.md')!.content
+  const scopedClaude = files.find((file) => file.path === '.claude/rules/rulecast/frontend-typescript.md')!.content
 
   assert.equal(commonClaude, commonRule.content)
   assert.doesNotMatch(commonClaude, /^---\npaths:/u)
@@ -82,7 +82,7 @@ test('codex keeps detailed rules outside the size-limited AGENTS.md block', () =
   const largeRule = { ...scopedRule, content: `# TypeScript\n\n${'Detailed rule.\n'.repeat(4_000)}` }
   const files = renderAgentFiles(['codex'], [largeRule])
   const agents = files.find((file) => file.path === 'AGENTS.md')!.content
-  const detail = files.find((file) => file.path.includes('.lingar/rules/codex/'))!.content
+  const detail = files.find((file) => file.path.includes('.rulecast/rules/codex/'))!.content
 
   assert.ok(Buffer.byteLength(agents, 'utf8') < 32 * 1024)
   assert.match(agents, /修改匹配文件前，必须读取/u)
@@ -108,27 +108,27 @@ test('global scope renders user-level paths per agent discovery mechanism', () =
   assert.ok(!paths.some((item) => item.startsWith('.github/')))
   assert.ok(paths.every((item) => !item.startsWith('/')))
 
-  const cursorCommon = files.find((file) => file.path === '.cursor/skills/lingar-common-security/SKILL.md')
-  const cursorScoped = files.find((file) => file.path === '.cursor/skills/lingar-frontend-typescript/SKILL.md')
+  const cursorCommon = files.find((file) => file.path === '.cursor/skills/rulecast-common-security/SKILL.md')
+  const cursorScoped = files.find((file) => file.path === '.cursor/skills/rulecast-frontend-typescript/SKILL.md')
   assert.ok(cursorCommon)
   assert.ok(cursorScoped)
   assert.deepEqual(cursorCommon.owners, ['cursor'])
   assert.equal(cursorCommon.kind, 'exclusive')
-  assert.match(cursorCommon.content, /^---\nname: "lingar-common-security"\ndescription: "通用安全基线（适用范围：\*\*\/\*）"\n---\n\n# 跨栈安全基线规则/u)
-  assert.match(cursorScoped.content, /^---\nname: "lingar-frontend-typescript"\ndescription: "TypeScript rules（适用范围：\*\*\/\*\.ts）"\n---\n\n# TypeScript/u)
+  assert.match(cursorCommon.content, /^---\nname: "rulecast-common-security"\ndescription: "通用安全基线（适用范围：\*\*\/\*）"\n---\n\n# 跨栈安全基线规则/u)
+  assert.match(cursorScoped.content, /^---\nname: "rulecast-frontend-typescript"\ndescription: "TypeScript rules（适用范围：\*\*\/\*\.ts）"\n---\n\n# TypeScript/u)
 
   const codexAgents = files.find((file) => file.path === '.codex/AGENTS.md')
-  const codexDetail = files.find((file) => file.path === '.lingar/rules/codex/lingar-frontend-typescript.md')
+  const codexDetail = files.find((file) => file.path === '.rulecast/rules/codex/rulecast-frontend-typescript.md')
   assert.ok(codexAgents)
   assert.ok(codexDetail)
   assert.equal(codexAgents.kind, 'managed-block')
   assert.deepEqual(codexAgents.owners, ['codex'])
-  assert.match(codexAgents.content, /~\/\.lingar\/rules\/codex\/lingar-frontend-typescript\.md/u)
+  assert.match(codexAgents.content, /~\/\.rulecast\/rules\/codex\/rulecast-frontend-typescript\.md/u)
   assert.equal(codexDetail.content, scopedRule.content)
 
   const claudeRoot = files.find((file) => file.path === '.claude/CLAUDE.md')
-  const claudeCommon = files.find((file) => file.path === '.claude/rules/lingar/common-security.md')
-  const claudeScoped = files.find((file) => file.path === '.claude/rules/lingar/frontend-typescript.md')
+  const claudeCommon = files.find((file) => file.path === '.claude/rules/rulecast/common-security.md')
+  const claudeScoped = files.find((file) => file.path === '.claude/rules/rulecast/frontend-typescript.md')
   assert.ok(claudeRoot)
   assert.ok(claudeCommon)
   assert.ok(claudeScoped)
@@ -138,15 +138,15 @@ test('global scope renders user-level paths per agent discovery mechanism', () =
   assert.match(claudeScoped.content, /^---\npaths:\n {2}- "\*\*\/\*\.ts"\n---/u)
 
   const qoderRoot = files.find((file) => file.path === '.qoder/AGENTS.md')
-  const qoderScoped = files.find((file) => file.path === '.qoder/rules/lingar/frontend-typescript.md')
+  const qoderScoped = files.find((file) => file.path === '.qoder/rules/rulecast/frontend-typescript.md')
   assert.ok(qoderRoot)
   assert.ok(qoderScoped)
   assert.equal(qoderRoot.kind, 'managed-block')
   assert.deepEqual(qoderRoot.owners, ['qoder'])
-  assert.match(qoderRoot.content, /~\/\.qoder\/rules\/lingar\/frontend-typescript\.md/u)
+  assert.match(qoderRoot.content, /~\/\.qoder\/rules\/rulecast\/frontend-typescript\.md/u)
 
   const copilotRoot = files.find((file) => file.path === '.copilot/copilot-instructions.md')
-  const copilotScoped = files.find((file) => file.path === '.copilot/instructions/lingar-frontend-typescript.instructions.md')
+  const copilotScoped = files.find((file) => file.path === '.copilot/instructions/rulecast-frontend-typescript.instructions.md')
   assert.ok(copilotRoot)
   assert.ok(copilotScoped)
   assert.equal(copilotRoot.kind, 'managed-block')

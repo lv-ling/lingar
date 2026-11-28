@@ -1,24 +1,50 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadCatalog, resolveCatalogRules, resolveModules } from '../../src/catalog/catalog.js'
+import { baseModuleIds, loadCatalog, normalizeModuleId, resolveCatalogRules, resolveModules } from '../../src/catalog/catalog.js'
 import { LingARError } from '../../src/errors.js'
 
-test('catalog contains the 12 frontend and 8 backend modules', async () => {
+test('catalog 1.4.0 contains 2 common, 12 frontend, 2 shared backend and 8 java backend modules', async () => {
   const catalog = await loadCatalog()
+  assert.equal(catalog.version, '1.4.0')
+  assert.equal(catalog.modules.filter((module) => module.id.startsWith('common.')).length, 2)
   assert.equal(catalog.modules.filter((module) => module.id.startsWith('frontend.')).length, 12)
+  assert.equal(catalog.modules.filter((module) => module.id === 'backend.redis' || module.id === 'backend.openapi').length, 2)
   assert.equal(catalog.modules.filter((module) => module.id.startsWith('backend.java')).length, 8)
-  assert.equal(new Set(catalog.modules.map((module) => module.id)).size, 20)
-  assert.ok(catalog.modules.some((module) => module.id === 'frontend.i18n'))
-  assert.ok(catalog.modules.some((module) => module.id === 'frontend.storage'))
-  assert.ok(catalog.modules.some((module) => module.id === 'frontend.interaction'))
+  assert.equal(new Set(catalog.modules.map((module) => module.id)).size, 24)
+  assert.deepEqual([...baseModuleIds(catalog)].sort(), [
+    'backend.java',
+    'backend.java.spring-boot',
+    'frontend.typescript',
+    'frontend.vue',
+  ])
 })
 
-test('vue module resolves to focused rule documents with stable IDs', async () => {
+test('4-layer rule paths separate common, frontend/shared vs vue, and backend/shared vs java', async () => {
+  const catalog = await loadCatalog()
+  for (const module of catalog.modules) {
+    for (const rule of resolveCatalogRules(module)) {
+      if (module.id.startsWith('common.')) {
+        assert.ok(rule.rulePath.startsWith('common/'), rule.rulePath)
+      } else if (['frontend.vue', 'frontend.vue-router', 'frontend.pinia', 'frontend.element-plus'].includes(module.id)) {
+        assert.ok(rule.rulePath.startsWith('frontend/vue/'), rule.rulePath)
+      } else if (module.id.startsWith('frontend.')) {
+        assert.ok(rule.rulePath.startsWith('frontend/shared/'), rule.rulePath)
+      } else if (module.id === 'backend.redis' || module.id === 'backend.openapi') {
+        assert.ok(rule.rulePath.startsWith('backend/shared/'), rule.rulePath)
+      } else {
+        assert.ok(rule.rulePath.startsWith('backend/java/'), rule.rulePath)
+      }
+    }
+  }
+})
+
+test('vue module resolves to 8 focused rule documents under frontend/vue/core/', async () => {
   const catalog = await loadCatalog()
   const vue = catalog.modules.find((module) => module.id === 'frontend.vue')
   assert.ok(vue)
   const rules = resolveCatalogRules(vue)
   assert.equal(rules.length, 8)
+  assert.ok(rules.every((rule) => rule.rulePath.startsWith('frontend/vue/core/')))
   assert.deepEqual(rules.map((rule) => rule.id), [
     'frontend.vue.framework',
     'frontend.vue.project-structure',
@@ -31,60 +57,76 @@ test('vue module resolves to focused rule documents with stable IDs', async () =
   ])
 })
 
-test('backend modules resolve to 34 focused rule documents with stable IDs', async () => {
+test('backend modules resolve to 36 focused rule documents with shared + java bindings', async () => {
   const catalog = await loadCatalog()
-  const backend = catalog.modules.filter((module) => module.id.startsWith('backend.java'))
+  const backend = catalog.modules.filter((module) => module.id.startsWith('backend.'))
   const ids = backend.flatMap((module) => resolveCatalogRules(module).map((rule) => rule.id))
 
-  assert.equal(catalog.version, '1.3.0')
-  assert.equal(ids.length, 34)
-  assert.deepEqual(ids, [
-    'backend.java.language',
-    'backend.java.project-structure',
-    'backend.java.error-handling',
-    'backend.java.concurrency',
-    'backend.java.testing',
-    'backend.java.engineering-quality',
-    'backend.java.spring-boot.framework',
-    'backend.java.spring-boot.web-api',
-    'backend.java.spring-boot.configuration',
-    'backend.java.spring-boot.validation-errors',
-    'backend.java.spring-boot.transactions',
-    'backend.java.spring-boot.resilience',
-    'backend.java.spring-boot.observability',
-    'backend.java.spring-boot.testing',
-    'backend.java.mybatis.data-access',
-    'backend.java.mybatis.dynamic-sql',
-    'backend.java.mybatis.performance',
-    'backend.java.mybatis-plus.data-access',
-    'backend.java.mybatis-plus.write-safety',
-    'backend.java.mybatis-plus.plugins-governance',
-    'backend.java.redis.cache',
-    'backend.java.redis.consistency',
-    'backend.java.redis.operations',
-    'backend.java.redisson.coordination',
-    'backend.java.redisson.primitives',
-    'backend.java.redisson.reliability',
-    'backend.java.spring-security.security',
-    'backend.java.spring-security.authentication-session',
-    'backend.java.spring-security.authorization',
-    'backend.java.spring-security.web-protection',
-    'backend.java.spring-security.audit-testing',
-    'backend.java.openapi.api-documentation',
-    'backend.java.openapi.schema-examples',
-    'backend.java.openapi.compatibility-governance',
-  ])
-  assert.ok(backend.every((module) => module.version === '1.1.0'))
+  assert.equal(ids.length, 36)
+  assert.ok(ids.includes('backend.redis.cache'))
+  assert.ok(ids.includes('backend.redis.consistency'))
+  assert.ok(ids.includes('backend.redis.operations'))
+  assert.ok(ids.includes('backend.java.redis'))
+  assert.ok(ids.includes('backend.openapi.api-documentation'))
+  assert.ok(ids.includes('backend.openapi.schema-examples'))
+  assert.ok(ids.includes('backend.openapi.compatibility-governance'))
+  assert.ok(ids.includes('backend.java.openapi'))
 })
 
-test('dependency closure is deterministic and requires explicit authorization', async () => {
+test('multi-module Java and nested frontend globs cover real-world naming conventions', async () => {
+  const catalog = await loadCatalog()
+  const springBoot = catalog.modules.find((module) => module.id === 'backend.java.spring-boot')!
+  const springRules = resolveCatalogRules(springBoot)
+  const transactions = springRules.find((rule) => rule.id === 'backend.java.spring-boot.transactions')!
+  const webApi = springRules.find((rule) => rule.id === 'backend.java.spring-boot.web-api')!
+
+  assert.ok(transactions.globs.includes('**/src/main/java/**/*ServiceImpl.java'))
+  assert.ok(transactions.globs.includes('**/src/main/java/**/*UseCase.java'))
+  assert.ok(transactions.globs.includes('**/src/main/java/**/*CommandHandler.java'))
+  assert.ok(transactions.globs.includes('**/src/main/java/**/*Facade.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*DTO.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*VO.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Cmd.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Query.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Resource.java'))
+
+  const axios = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.axios')!)[0]!
+  assert.ok(axios.globs.includes('**/src/http/**/*.ts'))
+  assert.ok(axios.globs.includes('**/src/request/**/*.ts'))
+
+  const vueRouter = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.vue-router')!)[0]!
+  assert.ok(vueRouter.globs.includes('**/src/pages/**/*.vue'))
+})
+
+test('dependency closure is deterministic, backward-compatible for redis/openapi, and requires authorization', async () => {
   const catalog = await loadCatalog()
   assert.throws(() => resolveModules(catalog, ['backend.java.mybatis-plus'], false), (error: unknown) => {
     assert.ok(error instanceof LingARError)
     assert.equal(error.errorCode, 'DEPENDENCY_AUTH_REQUIRED')
     return true
   })
-  const result = resolveModules(catalog, ['backend.java.mybatis-plus', 'backend.java.redisson'], true)
-  assert.deepEqual(result.resolved, ['backend.java', 'backend.java.mybatis', 'backend.java.mybatis-plus', 'backend.java.redis', 'backend.java.redisson'])
-  assert.deepEqual(result.addedDependencies, ['backend.java', 'backend.java.mybatis', 'backend.java.redis'])
+  const result = resolveModules(catalog, ['backend.java.mybatis-plus', 'backend.java.redisson', 'backend.java.openapi'], true)
+  assert.deepEqual(result.resolved.sort(), [
+    'backend.java',
+    'backend.java.mybatis',
+    'backend.java.mybatis-plus',
+    'backend.java.openapi',
+    'backend.java.redis',
+    'backend.java.redisson',
+    'backend.java.spring-boot',
+    'backend.openapi',
+    'backend.redis',
+  ])
+  assert.deepEqual(result.addedDependencies, [
+    'backend.java',
+    'backend.java.mybatis',
+    'backend.java.redis',
+    'backend.java.spring-boot',
+    'backend.openapi',
+    'backend.redis',
+  ])
+
+  assert.equal(normalizeModuleId('security', 'common', undefined, catalog), 'common.security')
+  assert.equal(normalizeModuleId('redis', 'backend', 'java', catalog), 'backend.java.redis')
+  assert.equal(normalizeModuleId('backend.redis', 'backend', 'java', catalog), 'backend.redis')
 })

@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse, stringify } from 'yaml'
 import { LingARError } from '../errors.js'
-import { AGENTS, type Agent, type DomainSelection, type LingARConfig } from '../types.js'
-import { normalizeModuleId } from '../catalog/catalog.js'
+import { AGENTS, type Agent, type Catalog, type CommonSelection, type DomainSelection, type LingARConfig } from '../types.js'
+import { loadCatalog, loadCatalogSync, normalizeModuleId } from '../catalog/catalog.js'
 import { assertNoSymlinkAncestors } from './safePath.js'
 
 export const CONFIG_PATH = '.lingar/lingar.config.yaml'
@@ -12,23 +12,30 @@ export async function readConfig(projectRoot: string): Promise<LingARConfig> {
   const configPath = path.join(projectRoot, CONFIG_PATH)
   try {
     await assertNoSymlinkAncestors(projectRoot, CONFIG_PATH)
-    return validateConfig(parse(await readFile(configPath, 'utf8')) as unknown)
+    const catalog = await loadCatalog()
+    return validateConfig(parse(await readFile(configPath, 'utf8')) as unknown, catalog)
   } catch (error) {
     if (error instanceof LingARError) throw error
     throw new LingARError('无法读取或解析 LingAR 配置', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH, cause: error })
   }
 }
 
-export function validateConfig(value: unknown): LingARConfig {
+export function validateConfig(value: unknown, catalog: Catalog = loadCatalogSync()): LingARConfig {
   if (!isRecord(value) || value.version !== 1 || value.ruleLanguage !== 'zh-CN' || !isRecord(value.domains)) {
     throw new LingARError('配置必须使用 version: 1、ruleLanguage: zh-CN 和 domains', { errorCode: 'CONFIG_INVALID', path: CONFIG_PATH })
   }
   assertKnownKeys(value, ['version', 'ruleLanguage', 'domains', 'agents', 'customRulesDir'], '配置')
-  assertKnownKeys(value.domains, ['frontend', 'backend'], 'domains')
+  assertKnownKeys(value.domains, ['common', 'frontend', 'backend'], 'domains')
   const domains: LingARConfig['domains'] = {}
-  if (value.domains.frontend !== undefined) domains.frontend = validateDomain(value.domains.frontend, 'frontend')
-  if (value.domains.backend !== undefined) domains.backend = validateDomain(value.domains.backend, 'backend')
-  if (domains.frontend === undefined && domains.backend === undefined) throw new LingARError('至少选择 frontend 或 backend', { errorCode: 'CONFIG_INVALID' })
+  if (value.domains.common !== undefined) domains.common = validateCommon(value.domains.common, catalog)
+  if (value.domains.frontend !== undefined) domains.frontend = validateDomain(value.domains.frontend, 'frontend', catalog)
+  if (value.domains.backend !== undefined) domains.backend = validateDomain(value.domains.backend, 'backend', catalog)
+  if (domains.common === undefined && domains.frontend === undefined && domains.backend === undefined) {
+    throw new LingARError('至少选择 common、frontend 或 backend 之一', { errorCode: 'CONFIG_INVALID' })
+  }
+  if (domains.frontend === undefined && domains.backend === undefined && domains.common !== undefined && domains.common.modules.length === 0) {
+    throw new LingARError('仅启用 common 领域时必须至少选择一个模块', { errorCode: 'CONFIG_INVALID' })
+  }
   if (!Array.isArray(value.agents) || value.agents.length === 0 || !value.agents.every((agent) => AGENTS.includes(agent as Agent))) {
     throw new LingARError('agents 必须包含至少一个受支持目标', { errorCode: 'CONFIG_INVALID' })
   }
@@ -48,34 +55,109 @@ export function serializeConfig(config: LingARConfig): string {
   return stringify(config, { lineWidth: 0, sortMapEntries: false })
 }
 
-export function explicitModulesFromConfig(config: LingARConfig): string[] {
+export function explicitModulesFromConfig(config: LingARConfig, catalog: Catalog = loadCatalogSync()): string[] {
   const ids: string[] = []
+  if (config.domains.common !== undefined) {
+    ids.push(...config.domains.common.modules.map((module) => normalizeModuleId(module, 'common', undefined, catalog)))
+  }
   const frontend = config.domains.frontend
   if (frontend !== undefined) {
-    ids.push(frontend.framework === 'vue' ? 'frontend.vue' : 'frontend.typescript')
-    ids.push(...frontend.modules.map((module) => normalizeModuleId(module, 'frontend')))
+    const langSpec = catalog.domains.frontend.languages[frontend.language]
+    if (langSpec !== undefined) {
+      ids.push(frontend.framework !== undefined ? langSpec.frameworks[frontend.framework]! : langSpec.moduleId)
+    }
+    ids.push(...frontend.modules.map((module) => normalizeModuleId(module, 'frontend', frontend.language, catalog)))
   }
   const backend = config.domains.backend
   if (backend !== undefined) {
-    ids.push(backend.framework === 'spring-boot' ? 'backend.java.spring-boot' : 'backend.java')
-    ids.push(...backend.modules.map((module) => normalizeModuleId(module, 'backend')))
+    const langSpec = catalog.domains.backend.languages[backend.language]
+    if (langSpec !== undefined) {
+      ids.push(backend.framework !== undefined ? langSpec.frameworks[backend.framework]! : langSpec.moduleId)
+    }
+    ids.push(...backend.modules.map((module) => normalizeModuleId(module, 'backend', backend.language, catalog)))
   }
   return [...new Set(ids)].sort()
 }
 
-export function shortModuleName(id: string): string {
-  if (id === 'backend.java') return 'java'
-  return id.split('.').at(-1)!
+export function shortModuleName(id: string, language?: string, catalog: Catalog = loadCatalogSync()): string {
+  if (id.startsWith('common.')) return id.slice('common.'.length)
+  if (id.startsWith('frontend.')) return id.slice('frontend.'.length)
+  if (id.startsWith('backend.')) {
+    const rest = id.slice('backend.'.length)
+    if (!rest.includes('.')) {
+      if (catalog.domains.backend.languages[rest] !== undefined) return rest
+      const lang = language ?? catalog.domains.backend.defaultLanguage
+      const hasLanguageBinding = catalog.modules.some((module) => module.id === `backend.${lang}.${rest}`)
+      return hasLanguageBinding ? id : rest
+    }
+    const dotIndex = rest.indexOf('.')
+    const modLang = rest.slice(0, dotIndex)
+    const modName = rest.slice(dotIndex + 1)
+    const targetLang = language ?? modLang
+    return modLang === targetLang ? modName : id
+  }
+  return id
 }
 
-function validateDomain(value: unknown, domain: 'frontend' | 'backend'): DomainSelection {
-  if (!isRecord(value) || typeof value.language !== 'string' || !Array.isArray(value.modules) || !value.modules.every((item) => typeof item === 'string')) {
+function validateCommon(value: unknown, catalog: Catalog): CommonSelection {
+  if (!isRecord(value) || !Array.isArray(value.modules) || !value.modules.every((item) => typeof item === 'string' && item.trim().length > 0)) {
+    throw new LingARError('domains.common 格式无效', { errorCode: 'CONFIG_INVALID' })
+  }
+  assertKnownKeys(value, ['modules'], 'domains.common')
+  const normalized = (value.modules as string[]).map((item) => {
+    const id = normalizeModuleId(item, 'common', undefined, catalog)
+    return id.startsWith('common.') ? shortModuleName(id, undefined, catalog) : item
+  })
+  return { modules: [...new Set(normalized)].sort() }
+}
+
+function validateDomain(value: unknown, domain: 'frontend' | 'backend', catalog: Catalog): DomainSelection {
+  if (!isRecord(value) || typeof value.language !== 'string' || !Array.isArray(value.modules) || !value.modules.every((item) => typeof item === 'string' && item.trim().length > 0)) {
     throw new LingARError(`domains.${domain} 格式无效`, { errorCode: 'CONFIG_INVALID' })
   }
-  assertKnownKeys(value, ['language', 'framework', 'modules'], `domains.${domain}`)
-  if (domain === 'frontend' && (value.language !== 'typescript' || value.framework !== 'vue')) throw new LingARError('v1 frontend 必须为 typescript/vue', { errorCode: 'CONFIG_INVALID' })
-  if (domain === 'backend' && (value.language !== 'java' || value.framework !== 'spring-boot')) throw new LingARError('v1 backend 必须为 java/spring-boot', { errorCode: 'CONFIG_INVALID' })
-  return { language: value.language, framework: value.framework as string, modules: [...new Set(value.modules as string[])].sort() }
+  assertKnownKeys(value, ['language', 'framework', 'root', 'modules'], `domains.${domain}`)
+  const domainSpec = catalog.domains[domain]
+  const langSpec = domainSpec.languages[value.language]
+  if (langSpec === undefined) {
+    throw new LingARError(`domains.${domain}.language 不受支持：${value.language}`, { errorCode: 'CONFIG_INVALID' })
+  }
+  let framework: string | undefined
+  if (value.framework !== undefined && value.framework !== 'none') {
+    if (typeof value.framework !== 'string' || langSpec.frameworks[value.framework] === undefined) {
+      throw new LingARError(`domains.${domain}.framework 不受支持：${String(value.framework)}`, { errorCode: 'CONFIG_INVALID' })
+    }
+    framework = value.framework
+  }
+  const root = value.root === undefined ? undefined : normalizeDomainRoot(value.root, `domains.${domain}`)
+  const language = value.language
+  const modules = [...new Set((value.modules as string[]).map((item) => {
+    const id = normalizeModuleId(item, domain, language, catalog)
+    const expectedPrefix = `${domain}.`
+    return id.startsWith(expectedPrefix) ? shortModuleName(id, language, catalog) : item
+  }))].sort()
+  return {
+    language,
+    ...(framework === undefined ? {} : { framework }),
+    ...(root === undefined ? {} : { root }),
+    modules,
+  }
+}
+
+function normalizeDomainRoot(value: unknown, label: string): string {
+  if (typeof value !== 'string') {
+    throw new LingARError(`${label}.root 必须是安全的项目内相对 POSIX 路径`, { errorCode: 'CONFIG_INVALID' })
+  }
+  const trimmed = value.replace(/\/+$/u, '')
+  if (
+    trimmed.length === 0
+    || value.startsWith('/')
+    || path.isAbsolute(trimmed)
+    || value.includes('\\')
+    || trimmed.split('/').some((segment) => segment.length === 0 || segment === '.' || segment === '..')
+  ) {
+    throw new LingARError(`${label}.root 必须是安全的项目内相对 POSIX 路径`, { errorCode: 'CONFIG_INVALID' })
+  }
+  return trimmed
 }
 
 function assertKnownKeys(value: Record<string, unknown>, allowed: string[], label: string): void {

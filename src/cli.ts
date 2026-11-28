@@ -21,6 +21,19 @@ const HELP = `LingAR CLI ${VERSION}
   target remove <agent> 移除 Agent
   target sync          按 manifest 锁同步 Agent
 
+初始化选项：
+  --common                        启用跨栈通用领域规则
+  --frontend                      启用前端领域规则
+  --backend                       启用后端领域规则
+  --frontend-language <lang>      前端语言（默认 typescript）
+  --frontend-framework <fw|none>  前端框架（默认 vue，none 表示仅语言基线）
+  --frontend-root <path>          前端子目录范围（如 apps/web）
+  --backend-language <lang>       后端语言（默认 java）
+  --backend-framework <fw|none>   后端框架（默认 spring-boot，none 表示仅语言基线）
+  --backend-root <path>           后端子目录范围（如 services/order）
+  --modules <ids>                 附加模块列表（逗号分隔）
+  --agents <names|auto>           目标 Agent 列表
+
 全局选项：
   --cwd <path>         显式项目根
   --yes                确认已显示写入计划
@@ -70,8 +83,21 @@ function parseArguments(args: string[]): { command?: string; positionals: string
   const values = new Map<string, string>()
   const positionals: string[] = []
   let command: string | undefined
-  const valueOptions = new Set(['cwd', 'modules', 'agents', 'module', 'agent', 'frontend-language', 'frontend-framework', 'backend-language', 'backend-framework', 'rule-language'])
-  const booleanOptions = new Set(['yes', 'with-deps', 'force', 'debug', 'help', 'version', 'frontend', 'backend'])
+  const valueOptions = new Set([
+    'cwd',
+    'modules',
+    'agents',
+    'module',
+    'agent',
+    'frontend-language',
+    'frontend-framework',
+    'frontend-root',
+    'backend-language',
+    'backend-framework',
+    'backend-root',
+    'rule-language',
+  ])
+  const booleanOptions = new Set(['yes', 'with-deps', 'force', 'debug', 'help', 'version', 'common', 'frontend', 'backend'])
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]!
     if (argument.startsWith('--')) {

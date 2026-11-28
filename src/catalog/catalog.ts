@@ -1,24 +1,41 @@
 import { readFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { LingARError } from '../errors.js'
-import type { Catalog, CatalogModule, ResolvedCatalogRule } from '../types.js'
+import type {
+  Catalog,
+  CatalogDomainDefinition,
+  CatalogDomains,
+  CatalogLanguageDefinition,
+  CatalogModule,
+  ResolvedCatalogRule,
+} from '../types.js'
 
 const adjacentRulesRoot = fileURLToPath(new URL('../rules/', import.meta.url))
 const sourceRulesRoot = fileURLToPath(new URL('../../rules/', import.meta.url))
 export const RULES_ROOT = existsSync(path.join(adjacentRulesRoot, 'catalog.json')) ? adjacentRulesRoot : sourceRulesRoot
 const CATALOG_PATH = path.join(RULES_ROOT, 'catalog.json')
 
+let cachedCatalog: Catalog | undefined
 let catalogPromise: Promise<Catalog> | undefined
 
+export function loadCatalogSync(): Catalog {
+  cachedCatalog ??= validateCatalog(JSON.parse(readFileSync(CATALOG_PATH, 'utf8')) as unknown)
+  return cachedCatalog
+}
+
 export function loadCatalog(): Promise<Catalog> {
-  catalogPromise ??= readFile(CATALOG_PATH, 'utf8').then((text) => validateCatalog(JSON.parse(text) as unknown))
+  if (cachedCatalog !== undefined) return Promise.resolve(cachedCatalog)
+  catalogPromise ??= readFile(CATALOG_PATH, 'utf8').then((text) => {
+    cachedCatalog = validateCatalog(JSON.parse(text) as unknown)
+    return cachedCatalog
+  })
   return catalogPromise
 }
 
-function validateCatalog(value: unknown): Catalog {
-  if (!isRecord(value) || typeof value.version !== 'string' || !Array.isArray(value.modules)) {
+export function validateCatalog(value: unknown): Catalog {
+  if (!isRecord(value) || typeof value.version !== 'string' || !isRecord(value.domains) || !Array.isArray(value.modules)) {
     throw new LingARError('官方规则目录格式无效', { errorCode: 'CATALOG_INVALID' })
   }
   const modules = value.modules as CatalogModule[]
@@ -40,11 +57,25 @@ function validateCatalog(value: unknown): Catalog {
       if (!ids.has(dependency)) throw new LingARError(`模块 ${module.id} 的依赖不存在：${dependency}`, { errorCode: 'CATALOG_INVALID' })
     }
   }
-  return { version: value.version, modules }
+  const domains = validateCatalogDomains(value.domains, ids)
+  return { version: value.version, domains, modules }
 }
 
 export function catalogMap(catalog: Catalog): Map<string, CatalogModule> {
   return new Map(catalog.modules.map((module) => [module.id, module]))
+}
+
+export function baseModuleIds(catalog: Catalog = loadCatalogSync()): Set<string> {
+  const ids = new Set<string>()
+  for (const domain of [catalog.domains.frontend, catalog.domains.backend]) {
+    for (const language of Object.values(domain.languages)) {
+      ids.add(language.moduleId)
+      for (const frameworkModuleId of Object.values(language.frameworks)) {
+        ids.add(frameworkModuleId)
+      }
+    }
+  }
+  return ids
 }
 
 export function resolveCatalogRules(module: CatalogModule): ResolvedCatalogRule[] {
@@ -68,10 +99,23 @@ export function resolveCatalogRules(module: CatalogModule): ResolvedCatalogRule[
   return [{ id: module.id, rulePath: module.rulePath, globs: module.globs, description: module.description }]
 }
 
-export function normalizeModuleId(input: string, domain?: 'frontend' | 'backend'): string {
+export function normalizeModuleId(
+  input: string,
+  domain?: 'common' | 'frontend' | 'backend',
+  language?: string,
+  catalog: Catalog = loadCatalogSync(),
+): string {
   if (input.includes('.')) return input
+  if (domain === 'common') return `common.${input}`
   if (domain === 'frontend') return `frontend.${input}`
-  if (domain === 'backend') return input === 'java' ? 'backend.java' : `backend.java.${input}`
+  if (domain === 'backend') {
+    const ids = new Set(catalog.modules.map((module) => module.id))
+    const lang = language ?? catalog.domains.backend.defaultLanguage
+    if (input === lang && ids.has(`backend.${lang}`)) return `backend.${lang}`
+    if (ids.has(`backend.${lang}.${input}`)) return `backend.${lang}.${input}`
+    if (ids.has(`backend.${input}`)) return `backend.${input}`
+    return `backend.${lang}.${input}`
+  }
   return input
 }
 
@@ -108,6 +152,53 @@ export function resolveModules(catalog: Catalog, explicit: string[], allowDepend
 
   const overlaps = [...resolved].flatMap((id) => modules.get(id)!.overlaps.filter((other) => resolved.has(other)).map((other) => `${id} ↔ ${other}`))
   return { resolved: [...resolved], addedDependencies, overlaps: [...new Set(overlaps)].sort() }
+}
+
+function validateCatalogDomains(value: Record<string, unknown>, moduleIds: Set<string>): CatalogDomains {
+  const keys = Object.keys(value)
+  if (keys.length !== 2 || !isRecord(value.frontend) || !isRecord(value.backend)) {
+    throw new LingARError('官方规则目录 domains 定义无效', { errorCode: 'CATALOG_INVALID' })
+  }
+  return {
+    frontend: validateCatalogDomain(value.frontend, 'frontend', moduleIds),
+    backend: validateCatalogDomain(value.backend, 'backend', moduleIds),
+  }
+}
+
+function validateCatalogDomain(value: Record<string, unknown>, name: string, moduleIds: Set<string>): CatalogDomainDefinition {
+  if (typeof value.defaultLanguage !== 'string' || !isRecord(value.languages)) {
+    throw new LingARError(`官方规则目录 domains.${name} 定义无效`, { errorCode: 'CATALOG_INVALID' })
+  }
+  const languages: Record<string, CatalogLanguageDefinition> = {}
+  for (const [langKey, rawLang] of Object.entries(value.languages)) {
+    if (!isKebabCase(langKey) || !isRecord(rawLang) || typeof rawLang.moduleId !== 'string' || !moduleIds.has(rawLang.moduleId) || !isRecord(rawLang.frameworks)) {
+      throw new LingARError(`官方规则目录 domains.${name}.languages.${langKey} 定义无效`, { errorCode: 'CATALOG_INVALID' })
+    }
+    const frameworks: Record<string, string> = {}
+    for (const [fwKey, fwModuleId] of Object.entries(rawLang.frameworks)) {
+      if (!isKebabCase(fwKey) || typeof fwModuleId !== 'string' || !moduleIds.has(fwModuleId)) {
+        throw new LingARError(`官方规则目录 domains.${name}.languages.${langKey}.frameworks.${fwKey} 定义无效`, { errorCode: 'CATALOG_INVALID' })
+      }
+      frameworks[fwKey] = fwModuleId
+    }
+    languages[langKey] = { moduleId: rawLang.moduleId, frameworks }
+  }
+  const defaultLangSpec = languages[value.defaultLanguage]
+  if (defaultLangSpec === undefined) {
+    throw new LingARError(`官方规则目录 domains.${name}.defaultLanguage 不存在`, { errorCode: 'CATALOG_INVALID' })
+  }
+  let defaultFramework: string | undefined
+  if (value.defaultFramework !== undefined) {
+    if (typeof value.defaultFramework !== 'string' || defaultLangSpec.frameworks[value.defaultFramework] === undefined) {
+      throw new LingARError(`官方规则目录 domains.${name}.defaultFramework 无效`, { errorCode: 'CATALOG_INVALID' })
+    }
+    defaultFramework = value.defaultFramework
+  }
+  return {
+    defaultLanguage: value.defaultLanguage,
+    ...(defaultFramework === undefined ? {} : { defaultFramework }),
+    languages,
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

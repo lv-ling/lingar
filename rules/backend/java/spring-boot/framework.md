@@ -2,44 +2,52 @@
 
 ## 适用范围
 
-适用于 Spring Boot 应用启动、Bean 组装、依赖注入、分层和框架边界。项目已声明的 Spring Boot/Framework 基线优先，禁止依赖框架内部 API。
+适用于 Spring Boot 应用启动、Bean 组装、构造器依赖注入、分层职责与框架边界。项目已声明的 Spring Boot 基线优先，禁止依赖框架非公开内部类。
 
-## 组件与分层
+## 分层职责与构造器注入
 
-- Controller 只处理协议映射、边界校验和响应组装；用例编排位于 Application Service，持久化位于 Repository/Mapper。
-- 业务核心不得依赖 Servlet、HTTP session、Spring Bean 查找或传输 DTO。
-- 使用构造器注入必要依赖，字段不可变；禁止字段注入、静态 ApplicationContext 和隐藏服务定位。
-- 可选依赖用明确策略或条件 Bean 表达，不通过接受 `null` 的构造器隐藏。
-- Bean 默认无状态；Singleton 不得保存请求、用户或租户的可变数据。
+- Controller 只负责 HTTP 协议映射、参数校验触发与响应转换；用例编排与事务边界位于 Application Service / UseCase，持久化实现位于 Repository / Mapper。
+- 领域模型与核心业务规则不得耦合 `HttpServletRequest`、`HttpSession`、Spring `ApplicationContext` 静态查找或外部传输 DTO。
+- **强制使用构造器注入**：应用主代码中的组件依赖必须声明为 `private final` 字段并通过构造器注入（单一构造器省略 `@Autowired`）；**严禁在业务与基础设施代码中使用字段 `@Autowired` 或字段 `@Resource` 注入**，也禁止静态持有 `ApplicationContext` 充当隐藏服务定位器。
+- 可选扩展点使用 `ObjectProvider<T>`、类型化集合注入或 `@ConditionalOn...` 配置类显式组装，不通过传入 `null` 或 `Autowired(required = false)` 可变字段隐藏分支。
+- Singleton Bean 必须保持线程安全无状态，严禁在成员变量中保存请求级、用户级或租户级可变数据。
 
-## 启动与扩展
+## 启动、配置与无环依赖
 
-- 启动类放在可控的根包，组件扫描和配置导入范围必须明确，不扫描无关包。
-- 配置类只负责组装，`@Bean` 方法不执行远程调用、数据修复或长时间阻塞。
-- 启动任务必须幂等、可观测且有失败策略；不得在静态初始化器中执行业务副作用。
-- 禁止循环依赖；出现时应重新划分职责或引入事件/契约，不开启循环引用开关规避。
+- 启动类位于清晰的根包，显式控制 `@ComponentScan`、Mapper 扫描与自动配置边界，避免误扫测试或无关模块包。
+- `@Configuration` 类只负责声明式组装，`@Bean` 方法不得发起阻塞式远程请求、全量数据迁移或不可重试的外部副作用；启动期初始化使用幂等、可观测且带超时保护的生命周期钩子。
+- 严禁 Bean 循环依赖；出现循环引用时必须重新拆解职责边界或提取领域事件/中间端口，禁止开启 `spring.main.allow-circular-references=true` 掩盖设计缺陷。
 
 ## 正确示例
 
 ```java
 @Service
-final class CreateOrderService {
-    private final OrderRepository orders;
-    CreateOrderService(OrderRepository orders) { this.orders = orders; }
+public class CreateOrderService {
+    private final OrderRepository orderRepository;
+    private final Clock clock;
+
+    public CreateOrderService(OrderRepository orderRepository, Clock clock) {
+        this.orderRepository = orderRepository;
+        this.clock = clock;
+    }
 }
 ```
 
 ## 反例
 
 ```java
-@Service class OrderService { @Autowired OrderMapper mapper; static User currentUser; }
+@Service
+public class OrderService {
+    @Autowired private OrderMapper orderMapper; // 违规：字段注入
+    private static Long currentUserId;          // 违规：Singleton 保存请求可变状态
+}
 ```
 
-该反例使用字段注入并在 Singleton 中保存用户状态，无法隔离测试且会产生跨请求泄漏。
+该反例使用字段 `@Autowired` 隐藏必需依赖、破坏不可变性与纯单元测试构造，并在单例中造成跨请求串号风险。
 
 ## 自检清单
 
-- [ ] Controller、应用、领域和持久化职责是否分离？
-- [ ] 依赖是否显式、不可变且无循环？
-- [ ] Singleton Bean 是否避免请求级可变状态？
-- [ ] 启动与配置组装是否无隐藏长耗时副作用？
+- [ ] Controller、Application Service、领域层和持久化层是否单向清晰解耦？
+- [ ] 应用代码是否全部采用 `private final` 构造器注入，且零字段 `@Autowired`/`@Resource`？
+- [ ] Singleton Bean 是否无请求/用户可变状态，且不存在循环依赖？
+- [ ] 启动配置与 `@Bean` 组装是否幂等、范围明确且无隐藏远程阻塞？

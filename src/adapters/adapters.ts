@@ -53,7 +53,7 @@ function renderCursor(rules: RuleSource[]): CandidateFile[] {
     kind: 'exclusive',
     owners: ['cursor'],
     sources: [rule.source],
-    content: `---\ndescription: ${yamlString(rule.description)}\nglobs:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\nalwaysApply: ${rule.id.includes('.common.') ? 'true' : 'false'}\n---\n\n${rule.content}`,
+    content: `---\ndescription: ${yamlString(rule.description)}\nglobs:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\nalwaysApply: ${isCommonRule(rule.id) ? 'true' : 'false'}\n---\n\n${rule.content}`,
   }))
 }
 
@@ -73,7 +73,9 @@ function renderClaude(rules: RuleSource[]): CandidateFile[] {
     kind: 'exclusive',
     owners: ['claude'],
     sources: [rule.source],
-    content: `---\npaths:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
+    content: isUniversalGlobs(rule.globs)
+      ? rule.content
+      : `---\npaths:\n${rule.globs.map((glob) => `  - ${yamlString(glob)}`).join('\n')}\n---\n\n${rule.content}`,
   }))
   files.push({ path: 'CLAUDE.md', kind: 'managed-block', owners: ['claude'], sources: ['routing@1'], content: managedBlock('Claude Code', rules) })
   return files
@@ -138,6 +140,14 @@ function managedBlock(target: string, rules: RuleSource[]): string {
   }
   lines.push(END, '')
   return lines.join('\n')
+}
+
+function isCommonRule(id: string): boolean {
+  return id === 'common' || id.startsWith('common.') || id === 'custom.common' || id.startsWith('custom.common.')
+}
+
+function isUniversalGlobs(globs: string[]): boolean {
+  return globs.length > 0 && globs.every((glob) => glob === '**/*' || glob === '**')
 }
 
 function slug(id: string): string {

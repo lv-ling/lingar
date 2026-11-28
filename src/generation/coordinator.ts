@@ -19,7 +19,7 @@ export async function prepareCoordination(projectRoot: string, config: LingARCon
       recovery: '使用匹配版本的 CLI，或显式执行 update。',
     })
   }
-  const explicit = explicitModulesFromConfig(config)
+  const explicit = explicitModulesFromConfig(config, catalog)
   const resolution = resolveModules(catalog, explicit, true)
   const previouslyResolved = new Set(previous?.resolvedModules ?? [])
   const unauthorizedDependencies = resolution.addedDependencies.filter((dependency) => !previouslyResolved.has(dependency))

@@ -24,11 +24,11 @@ orders:summary:v2:{tenant-hash}:{order-id} -> ttl=business-defined + jitter
 
 ## 反例
 
-```java
-redis.set("user:" + email, serialize(apiResponse)); // no TTL
+```text
+SET user:alice@example.com <serialized-full-api-response>   # 无 TTL、无版本前缀且 key 暴露敏感邮箱
 ```
 
-该反例在 key 中泄露邮箱，缓存整个响应且没有 TTL、schema 和容量边界。
+该反例在 key 中泄露邮箱原文，直接缓存完整接口响应且缺少 TTL、schema 版本与容量边界。
 
 ## 自检清单
 

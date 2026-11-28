@@ -19,9 +19,11 @@ test('published tarball installs and runs without registry or source paths', asy
   const binary = path.join(installDirectory, `node_modules/.bin/lingar${process.platform === 'win32' ? '.cmd' : ''}`)
   const executionOptions = { encoding: 'utf8' as const, shell: process.platform === 'win32' }
   assert.equal(execFileSync(binary, ['--version'], executionOptions).trim(), '1.0.0')
-  execFileSync(binary, ['init', '--cwd', project, '--frontend', '--modules', 'frontend.vue-router', '--agents', 'cursor,codex', '--with-deps', '--yes'], executionOptions)
+  execFileSync(binary, ['init', '--cwd', project, '--common', '--frontend', '--modules', 'frontend.vue-router', '--agents', 'cursor,codex,claude', '--with-deps', '--yes'], executionOptions)
   execFileSync(binary, ['diff', '--cwd', project], executionOptions)
   execFileSync(binary, ['doctor', '--cwd', project], executionOptions)
+  const commonSecurity = await readFile(path.join(project, '.cursor/rules/lingar-common-security.mdc'), 'utf8')
+  assert.match(commonSecurity, /^alwaysApply: true$/mu)
   const vueStructure = await readFile(path.join(project, '.cursor/rules/lingar-frontend-vue-project-structure.mdc'), 'utf8')
   assert.match(vueStructure, /src\/views\/<module>\/<page-name>\/index\.vue/u)
   const generated = `${await readFile(path.join(project, 'AGENTS.md'), 'utf8')}\n${await readFile(path.join(project, '.cursor/rules/lingar-frontend-vue-router.mdc'), 'utf8')}`

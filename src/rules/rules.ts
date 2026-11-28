@@ -1,16 +1,20 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'yaml'
-import { RULES_ROOT, catalogMap, resolveCatalogRules } from '../catalog/catalog.js'
+import { RULES_ROOT, catalogMap, loadCatalogSync, resolveCatalogRules } from '../catalog/catalog.js'
 import { LingARError } from '../errors.js'
 import type { Catalog, LingARConfig, RuleSource } from '../types.js'
 import { assertNoSymlinkAncestors } from '../config/safePath.js'
 
 export async function loadEffectiveRules(projectRoot: string, config: LingARConfig, catalog: Catalog, resolvedModules: string[]): Promise<RuleSource[]> {
   const modules = catalogMap(catalog)
+  const frontendRoot = config.domains.frontend?.root
+  const backendRoot = config.domains.backend?.root
+
   const officialGroups = await Promise.all(resolvedModules.map(async (moduleId): Promise<RuleSource[]> => {
     const module = modules.get(moduleId)
     if (!module) throw new LingARError(`锁定模块不存在：${moduleId}`, { errorCode: 'CATALOG_VERSION_MISMATCH' })
+    const domainRoot = moduleId.startsWith('frontend.') ? frontendRoot : moduleId.startsWith('backend.') ? backendRoot : undefined
     return Promise.all(resolveCatalogRules(module).map(async (rule): Promise<RuleSource> => {
       const filePath = path.join(RULES_ROOT, rule.rulePath)
       let content: string
@@ -23,7 +27,7 @@ export async function loadEffectiveRules(projectRoot: string, config: LingARConf
         id: rule.id,
         title: firstHeading(content) ?? rule.id,
         description: rule.description,
-        globs: rule.globs,
+        globs: scopeGlobs(rule.globs, domainRoot),
         content,
         source: `${rule.id}@${catalog.version}`,
         custom: false,
@@ -31,14 +35,14 @@ export async function loadEffectiveRules(projectRoot: string, config: LingARConf
     }))
   }))
   const official = officialGroups.flat()
-  const custom = await loadCustomRules(projectRoot, config.customRulesDir)
+  const custom = await loadCustomRules(projectRoot, config.customRulesDir, catalog)
   const byTopic = new Map<string, RuleSource>()
   for (const rule of official) byTopic.set(topicKey(rule.id), rule)
   for (const rule of custom) byTopic.set(topicKey(rule.id), rule)
   return [...byTopic.values()].sort(compareRules)
 }
 
-export async function loadCustomRules(projectRoot: string, relativeDirectory: string): Promise<RuleSource[]> {
+export async function loadCustomRules(projectRoot: string, relativeDirectory: string, catalog: Catalog = loadCatalogSync()): Promise<RuleSource[]> {
   await assertNoSymlinkAncestors(projectRoot, relativeDirectory)
   const root = path.resolve(projectRoot, relativeDirectory)
   if (!isWithin(projectRoot, root)) throw new LingARError('自定义规则目录逃逸项目根', { errorCode: 'CUSTOM_PATH_ESCAPE', path: relativeDirectory })
@@ -49,7 +53,7 @@ export async function loadCustomRules(projectRoot: string, relativeDirectory: st
     if (isMissing(error)) return []
     throw error
   }
-  const rules = await Promise.all(files.map((file) => parseCustomRule(root, file)))
+  const rules = await Promise.all(files.map((file) => parseCustomRule(root, file, catalog)))
   const ids = new Set<string>()
   for (const rule of rules) {
     if (ids.has(rule.id)) throw new LingARError(`自定义规则 ID 重复：${rule.id}`, { errorCode: 'CUSTOM_DUPLICATE_ID' })
@@ -58,17 +62,17 @@ export async function loadCustomRules(projectRoot: string, relativeDirectory: st
   return rules.sort(compareRules)
 }
 
-async function parseCustomRule(root: string, file: string): Promise<RuleSource> {
+async function parseCustomRule(root: string, file: string, catalog: Catalog): Promise<RuleSource> {
   const relative = path.relative(root, file).split(path.sep).join('/')
   const text = await readFile(file, 'utf8')
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(text.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n'))
   if (!match) throw new LingARError('自定义规则缺少合法 frontmatter', { errorCode: 'CUSTOM_FRONTMATTER', path: relative })
   const metadata = parse(match[1]!) as unknown
-  if (!isRecord(metadata) || typeof metadata.id !== 'string' || typeof metadata.title !== 'string' || typeof metadata.description !== 'string' || !Array.isArray(metadata.globs) || !metadata.globs.every((glob) => typeof glob === 'string')) {
+  if (!isRecord(metadata) || typeof metadata.id !== 'string' || typeof metadata.title !== 'string' || typeof metadata.description !== 'string' || !Array.isArray(metadata.globs) || metadata.globs.length === 0 || !metadata.globs.every((glob) => typeof glob === 'string' && glob.length > 0)) {
     throw new LingARError('自定义规则 frontmatter 必须包含 id/title/description/globs', { errorCode: 'CUSTOM_FRONTMATTER', path: relative })
   }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/u.test(path.basename(relative))) throw new LingARError('自定义规则文件名必须为 kebab-case', { errorCode: 'CUSTOM_PATH', path: relative })
-  const expectedPrefix = customIdPrefix(relative)
+  const expectedPrefix = customIdPrefix(relative, catalog)
   if (metadata.id !== expectedPrefix && !metadata.id.startsWith(`${expectedPrefix}.`)) throw new LingARError(`规则 ID 必须匹配目录前缀 ${expectedPrefix}`, { errorCode: 'CUSTOM_ID_PATH', path: relative })
   for (const glob of metadata.globs) {
     if (path.isAbsolute(glob) || glob.split(/[\\/]/).includes('..')) throw new LingARError('自定义规则 glob 不得为绝对路径或逃逸项目根', { errorCode: 'CUSTOM_GLOB', path: relative })
@@ -84,16 +88,45 @@ async function parseCustomRule(root: string, file: string): Promise<RuleSource> 
   }
 }
 
-function customIdPrefix(relative: string): string {
+export function customIdPrefix(relative: string, catalog: Catalog = loadCatalogSync()): string {
   const parts = relative.split('/')
   parts.pop()
-  if (parts[0] === 'common') return 'custom.common'
-  if (parts[0] === 'frontend' && parts.length >= 2) return `custom.frontend.${parts[1]}`
-  if (parts[0] === 'backend' && parts[1] === 'java') {
-    if (parts[2] !== undefined && parts[2] !== 'general') return `custom.backend.java.${parts[2]}`
-    return 'custom.backend.java'
+  if (parts.length === 0 || !parts.every(isKebabCase)) {
+    throw new LingARError('自定义规则目录名必须为合法 kebab-case', { errorCode: 'CUSTOM_PATH', path: relative })
   }
-  throw new LingARError('自定义规则必须位于 common、frontend/<technology> 或 backend/java 范围', { errorCode: 'CUSTOM_PATH', path: relative })
+  if (parts[0] === 'common') return 'custom.common'
+  if (parts[0] === 'frontend' && parts.length >= 2) {
+    if (parts[1] === 'shared') {
+      if (parts[2] === undefined) throw new LingARError('frontend/shared 下必须指定技术目录', { errorCode: 'CUSTOM_PATH', path: relative })
+      return `custom.frontend.${parts[2]}`
+    }
+    if (parts.length >= 3) {
+      if (parts[2] === 'core') return `custom.frontend.${parts[1]}`
+      if (catalog.modules.some((module) => module.id === `frontend.${parts[2]}`)) return `custom.frontend.${parts[2]}`
+    }
+    return `custom.frontend.${parts[1]}`
+  }
+  if (parts[0] === 'backend' && parts.length >= 2) {
+    if (parts[1] === 'shared') {
+      if (parts[2] === undefined) throw new LingARError('backend/shared 下必须指定技术目录', { errorCode: 'CUSTOM_PATH', path: relative })
+      return `custom.backend.${parts[2]}`
+    }
+    const language = parts[1]!
+    if (parts[2] !== undefined && parts[2] !== 'general' && parts[2] !== 'core') {
+      return `custom.backend.${language}.${parts[2]}`
+    }
+    return `custom.backend.${language}`
+  }
+  throw new LingARError('自定义规则必须位于 common、frontend 或 backend 范围', { errorCode: 'CUSTOM_PATH', path: relative })
+}
+
+function scopeGlobs(globs: string[], domainRoot: string | undefined): string[] {
+  if (domainRoot === undefined) return globs
+  return globs.map((glob) => (glob.startsWith(`${domainRoot}/`) ? glob : `${domainRoot}/${glob}`))
+}
+
+function isKebabCase(value: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)
 }
 
 async function walkMarkdown(root: string): Promise<string[]> {

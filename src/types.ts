@@ -3,9 +3,14 @@ export const AGENTS = ['cursor', 'codex', 'claude', 'qoder', 'vscode'] as const
 export type Agent = (typeof AGENTS)[number]
 export type FileKind = 'exclusive' | 'managed-block'
 
+export interface CommonSelection {
+  modules: string[]
+}
+
 export interface DomainSelection {
   language: string
   framework?: string
+  root?: string
   modules: string[]
 }
 
@@ -13,11 +18,28 @@ export interface LingARConfig {
   version: 1
   ruleLanguage: 'zh-CN'
   domains: {
+    common?: CommonSelection
     frontend?: DomainSelection
     backend?: DomainSelection
   }
   agents: Agent[]
   customRulesDir: string
+}
+
+export interface CatalogLanguageDefinition {
+  moduleId: string
+  frameworks: Record<string, string>
+}
+
+export interface CatalogDomainDefinition {
+  defaultLanguage: string
+  defaultFramework?: string
+  languages: Record<string, CatalogLanguageDefinition>
+}
+
+export interface CatalogDomains {
+  frontend: CatalogDomainDefinition
+  backend: CatalogDomainDefinition
 }
 
 export interface CatalogModule {
@@ -49,6 +71,7 @@ export interface ResolvedCatalogRule {
 
 export interface Catalog {
   version: string
+  domains: CatalogDomains
   modules: CatalogModule[]
 }
 

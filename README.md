@@ -1,10 +1,417 @@
-# LingAR
+# LingAR (`lingar`)
 
-LingAR 按需选择技术规则（当前规则目录 `v1.4.0`，共 24 个模块 / 57 份聚焦规则），并为 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 生成可重建的项目级或用户级全局（`--global` / `-g`）适配文件。
+**LingAR** 是按需选择并安全同步 AI 编码技术规则的声明式 CLI 工具。它内置版本化官方规则目录（当前 `catalog v1.4.0`，涵盖 **24 个模块 / 57 份聚焦规则**），通过确定性渲染、SHA-256 漂移保护、共享文件受管区块保留与事务日志回滚机制，同时支持**项目级作用域（默认 / `--cwd`）**与**用户级全局作用域（`-g` / `--global`）**，一键适配 **Cursor**、**Codex**、**Claude Code**、**Qoder** 与 **VS Code / GitHub Copilot**。
 
-## 开发
+- **按需裁剪**：只生成显式选择的模块及其必需依赖，不把未选技术栈塞进上下文。
+- **双作用域隔离**：项目规范落盘仓库目录，个人通用基线通过 `-g` / `--global` 落盘 `~` 用户目录，严格防串写。
+- **安全可逆**：每次写入前预览 `ADD / MODIFY / DELETE / SKIP` 计划，保留手写内容，异常自动按事务日志回滚。
+- **运行环境要求**：**Node.js >= 22**（已在 Node.js 22 / 24 及 macOS、Linux、Windows 验证，零运行时外部依赖）。
 
-需要 Node.js 22 或 24。
+## 目录
+
+1. [安装与快速开始](#1-安装与快速开始)
+2. [项目级 vs 全局级（`-g` / `--global`）与各编辑器输出路径](#2-项目级-vs-全局级-g----global与各编辑器输出路径)
+3. [命令详解（8 大核心命令）](#3-命令详解8-大核心命令)
+4. [选项参数速查表与安全模型](#4-选项参数速查表与安全模型)
+5. [内置官方模块清单（Catalog `v1.4.0`）](#5-内置官方模块清单catalog-v140)
+6. [项目自定义规则与覆盖机制](#6-项目自定义规则与覆盖机制)
+7. [本地开发与贡献](#7-本地开发与贡献)
+8. [规格文档链接](#8-规格文档链接)
+
+---
+
+## 1. 安装与快速开始
+
+> 前置条件：请确保本地 `node -v` 为 **Node.js >= 22**。
+
+### 安装方式
+
+```bash
+# 方式一：零安装直接运行（推荐单次体验或 CI 使用）
+npx lingar --help
+npx lingar -v
+
+# 方式二：全局安装 CLI（推荐日常高频使用）
+npm install -g lingar
+lingar --help
+lingar -v
+```
+
+### 30 秒快速上手
+
+```bash
+# 1) 交互式初始化当前项目（在终端按提示选择领域、模块与目标 Agent）
+lingar init
+
+# 2) 交互式初始化用户级全局规则（写入 ~ 下的各编辑器全局目录）
+lingar init -g
+
+# 3) 非交互式初始化全栈项目（自动补齐必需依赖并确认写入计划）
+lingar init --common --frontend --backend \
+  --modules frontend.vue-router,backend.java.mybatis-plus \
+  --agents cursor,claude,codex \
+  --with-deps --yes
+
+# 4) 非交互式初始化个人全局通用基线（密钥防泄漏 + Git 提交规范）
+lingar init -g --common --agents cursor,claude,codex --yes
+```
+
+> 若未全局安装 `lingar`，将上述命令中的 `lingar ...` 替换为 `npx lingar ...` 即可等价执行。
+
+---
+
+## 2. 项目级 vs 全局级（`-g` / `--global`）与各编辑器输出路径
+
+LingAR 提供**项目级（`project`）**与**全局级（`global`）**两种严格隔离的作用域，所有核心命令均可通过附加 `-g` 或 `--global` 切换到全局模式。
+
+### 2.1 作用域状态与目录对比
+
+| 维度 | 项目级模式（默认 / `--cwd <path>`） | 全局级模式（`-g` / `--global`） |
+| --- | --- | --- |
+| **根目录解析** | 优先 `--cwd <path>`；未传时向上查找最近 `.git` 根目录，否则使用当前工作目录 | 默认用户主目录 `~`（`os.homedir()`）；测试或隔离环境可通过环境变量 `LINGAR_GLOBAL_HOME` 覆盖 |
+| **期望配置文件** | `<project>/.lingar/lingar.config.yaml`（默认省略 `scope`，等价 `project`） | `~/.lingar/lingar.config.yaml`（固定标记 `scope: global`） |
+| **已生成状态与版本锁** | `<project>/.lingar/manifest.json` | `~/.lingar/manifest.json`（固定标记 `"scope": "global"`） |
+| **自定义规则目录** | `<project>/.lingar/rules/custom/` | `~/.lingar/rules/custom/` |
+| **事务备份与恢复日志** | `<project>/.lingar/backups/<operationId>/` | `~/.lingar/backups/<operationId>/` |
+| **Monorepo 子目录范围** | 支持 `--frontend-root` / `--backend-root` | 不支持（全局模式与 `--cwd`、`--frontend-root`、`--backend-root` 互斥） |
+| **跨作用域防护** | 误对 `scope: global` 目录执行无 `-g` 命令时直接以 `CONFIG_INVALID` 拒绝 | 误对项目配置目录执行 `-g` 命令时直接以 `CONFIG_INVALID` 拒绝 |
+
+### 2.2 五大目标 Agent 在两种模式下的精确输出路径
+
+| Agent 标识 | 项目级输出路径（相对 `<project>`） | 全局级输出路径（`-g`，相对 `~`） | 作用域加载机制与适配说明 |
+| --- | --- | --- | --- |
+| `cursor`<br/>(Cursor) | **规则产物**：`.cursor/rules/lingar-<slug>.mdc` | **全局技能**：`~/.cursor/skills/lingar-<slug>/SKILL.md` | 项目级使用 `.mdc`（仅 `common.*` / `custom.common.*` 设 `alwaysApply: true`，其余按 `globs` 匹配）；Cursor 不加载 `~/.cursor/rules/*.mdc`，故全局模式生成原生发现的 `~/.cursor/skills/` Agent Skills |
+| `claude`<br/>(Claude Code) | **受管区块**：`CLAUDE.md`<br/>**规则产物**：`.claude/rules/lingar/<slug>.md` | **受管区块**：`~/.claude/CLAUDE.md`<br/>**规则产物**：`~/.claude/rules/lingar/<slug>.md` | 通用 `**/*` 规则自动省略 `paths:` 作为全局规则生效；文件范围规则保留 `paths:` YAML frontmatter |
+| `codex`<br/>(OpenAI Codex) | **受管区块**：`AGENTS.md`（与 `qoder` 按需共享）<br/>**规则产物**：`.lingar/rules/codex/lingar-<slug>.md` | **受管区块**：`~/.codex/AGENTS.md`<br/>**规则产物**：`~/.lingar/rules/codex/lingar-<slug>.md` | 受管路由区块严格控制在 `32 KiB` 上限内；全局路由显式指向 `~/.lingar/rules/codex/...`，在任意工作目录均可按需读取 |
+| `qoder`<br/>(Qoder) | **受管区块**：`AGENTS.md`（与 `codex` 按需共享）<br/>**规则产物**：`.qoder/rules/lingar/<slug>.md` | **受管区块**：`~/.qoder/AGENTS.md`（独立维护）<br/>**规则产物**：`~/.qoder/rules/lingar/<slug>.md` | 使用 `type: specific-files` + `files` frontmatter；提交前强制校验活跃规则总字符数 `<= 100,000` |
+| `vscode`<br/>(VS Code / GitHub Copilot) | **受管区块**：`.github/copilot-instructions.md`<br/>**规则产物**：`.github/instructions/lingar-<slug>.instructions.md` | **受管区块**：`~/.copilot/copilot-instructions.md`<br/>**规则产物**：`~/.copilot/instructions/lingar-<slug>.instructions.md` | 使用 `applyTo` 声明匹配范围；VS Code 加载全局指令需开启下方设置项 |
+
+> **VS Code / GitHub Copilot 全局规则提示**：在 VS Code IDE 中使用 `-g` 全局规则时，请在用户 `settings.json` 中添加以下配置，使 Copilot Chat 自动加载 `~/.copilot/instructions` 下的路径级 `.instructions.md` 文件：
+> ```json
+> {
+>   "chat.instructionsFilesLocations": {
+>     "~/.copilot/instructions": true
+>   }
+> }
+> ```
+
+### 2.3 `--agents auto` 自动探测规则
+
+`--agents auto` 仅根据真实产品痕迹选择目标 Agent（不能与显式 Agent 名称混用；若未检测到任何痕迹则以 `AGENT_AUTO_EMPTY` 退出并提示显式传入 `--agents`）：
+
+- **项目级模式**：检测 `<project>` 下的 `.cursor`（`cursor`）、`AGENTS.md`（`codex`）、`.claude` 或 `CLAUDE.md`（`claude`）、`.qoder`（`qoder`）、`.github/copilot-instructions.md` 或 `.github/instructions`（`vscode`）。**注意**：单独存在 `.vscode/` 目录**不会**被视为启用了 GitHub Copilot。
+- **全局级模式（`-g` / `--global`）**：检测 `~`（或 `LINGAR_GLOBAL_HOME`）下的 `.cursor`、`.codex`、`.claude`、`.qoder` 与 `.copilot` 目录。
+
+---
+
+## 3. 命令详解（8 大核心命令）
+
+| 命令 | 读写性质 | 核心职责 |
+| --- | --- | --- |
+| `lingar init` | 写入（事务） | 初始化领域、语言/框架、模块选择与目标 Agent，生成配置、manifest 和适配文件 |
+| `lingar add <module>` | 写入（事务） | 向已初始化配置添加显式模块并增量同步受影响产物 |
+| `lingar remove <module>` | 写入（事务） | 移除显式模块并清理不再被依赖的受管文件 |
+| `lingar list` | 只读 | 列出全部 24 个官方模块及当前 `enabled` / `available` 状态 |
+| `lingar target <subcmd>` | 读 / 写 | 查看（`list`）、新增（`add`）、移除（`remove`）或按锁定版本重建（`sync`）目标 Agent |
+| `lingar diff` | 只读 | 对比期望状态与磁盘实际文件，输出 `ADD/MODIFY/DELETE/SKIP` 计划（适合 CI 漂移门禁） |
+| `lingar doctor` | 只读 | 全面诊断配置、manifest 版本锁、SHA-256 哈希、自定义规则与文件漂移 |
+| `lingar update` | 写入（事务） | **唯一**允许升级 `manifest.json` 中官方 `catalog` 版本锁并迁移产物的命令 |
+
+### 3.1 `lingar init` — 初始化规则与目标编辑器
+
+支持交互式向导与多种非交互场景（全栈、无框架纯语言基线、Monorepo 子目录作用域、用户全局作用域）：
+
+```bash
+# 交互式初始化（TTY 终端下按提示选择）
+lingar init
+lingar init -g
+
+# 全栈项目（启用 common + Vue 3 前端 + Spring Boot 后端 + 附加生态模块）
+lingar init --common --frontend --backend \
+  --modules frontend.vue-router,frontend.pinia,backend.java.mybatis-plus,backend.java.redis \
+  --agents cursor,codex,claude \
+  --with-deps --yes
+
+# Monorepo 项目（仅项目模式：将前端/后端官方规则 globs 自动限定到对应子目录前缀下）
+lingar init \
+  --frontend --frontend-root apps/web \
+  --backend --backend-root services/order \
+  --agents cursor,codex \
+  --with-deps --yes
+
+# 无特定框架前端 / 后端项目（--frontend-framework none 仅启用 TypeScript 基线 + shared 模块，不引入 Vue）
+lingar init --frontend --frontend-framework none \
+  --modules frontend.vite,frontend.axios,frontend.storage \
+  --agents cursor,claude \
+  --with-deps --yes
+
+# 全局模式初始化（一次性为全部 5 个编辑器生成用户级通用基线规则）
+lingar init -g --common --agents cursor,codex,claude,qoder,vscode --yes
+```
+
+### 3.2 `lingar add <module>` — 添加规则模块
+
+支持传入完整 canonical ID（如 `frontend.axios`、`backend.java.mybatis-plus`）或当前已启用领域下无歧义的短名称（如 `axios`、`security`、`redis`）。`common.*` 模块可在任意配置中直接追加；添加 `frontend.*` 或 `backend.*` 模块要求项目已启用对应领域。
+
+```bash
+# 项目级添加模块
+lingar add common.security --yes
+lingar add frontend.axios --yes
+
+# 添加带未启用传递依赖的模块时，非交互模式需显式传入 --with-deps（例如 mybatis-plus 依赖 mybatis）
+lingar add backend.java.mybatis-plus --with-deps --yes
+
+# 全局级添加模块
+lingar add -g common.git --yes
+```
+
+### 3.3 `lingar remove <module>` — 移除规则模块
+
+从配置中移除显式模块，自动清理不再被任何有效模块拥有的规则文件。当前领域的基础语言/框架模块（如 `frontend.typescript`、`frontend.vue`、`backend.java`、`backend.java.spring-boot`）受保护，不可通过 `remove` 删除；若其他已启用模块仍依赖目标模块，命令会拒绝删除以防破坏依赖闭包。
+
+```bash
+# 项目级移除模块
+lingar remove frontend.axios --yes
+
+# 全局级移除模块（若全局仅启用了 common，需至少保留一个已启用模块）
+lingar remove -g common.git --yes
+```
+
+### 3.4 `lingar list` — 查看模块启用与可用状态
+
+只读输出官方目录全部模块（`enabled` 表示已在配置中显式启用，`available` 表示可添加），在未初始化的目录中也可直接浏览模块清单：
+
+```bash
+# 查看当前项目模块状态
+lingar list
+
+# 查看全局配置下的模块状态
+lingar list -g
+```
+
+### 3.5 `lingar target <list|add|remove|sync>` — 管理目标编辑器
+
+无需重新选择技术栈即可增删目标 Agent，或在修改 `.lingar/lingar.config.yaml` / `.lingar/rules/custom/` 后按当前锁定版本重新同步所有已启用 Agent：
+
+```bash
+# 查看各 Agent 启用状态（enabled / available）
+lingar target list
+lingar target list -g
+
+# 新增目标 Agent（直接复用已有规则配置）
+lingar target add claude --yes
+lingar target add -g vscode --yes
+
+# 移除目标 Agent（仅清理该 Agent 独占产物，保留共享文件中其他 Agent 区块与用户手写内容；至少保留 1 个 Agent）
+lingar target remove codex --yes
+lingar target remove -g codex --yes
+
+# 按 manifest 锁定的 catalog 版本同步配置与自定义规则变更（绝不静默升级官方规则版本锁）
+lingar target sync --yes
+lingar target sync -g --yes
+```
+
+### 3.6 `lingar diff` — 只读漂移检查与 CI 门禁
+
+只读对比期望配置（含自定义规则）与磁盘实际文件，输出 `ADD / MODIFY / DELETE / SKIP` 计划，**永不修改任何文件**：
+
+- **退出码 `0`**：全部受管产物与期望状态一致（无变化）。
+- **退出码 `2`**：检测到未同步的配置变更、缺失产物或受管文件被手工修改（漂移）。
+
+```bash
+# 本地或 CI 流水线检查项目规则是否发生未同步漂移
+lingar diff
+
+# 检查全局规则是否存在漂移
+lingar diff -g
+```
+
+### 3.7 `lingar doctor` — 只读健康与完整性诊断
+
+只读检查 `.lingar/lingar.config.yaml` 语法与作用域、`.lingar/manifest.json` 目录版本锁与文件哈希、自定义规则目录/frontmatter/ID/glob 合法性以及磁盘漂移情况，**只报告不写入**：
+
+- **退出码 `0`**：输出 `LingAR 项目状态健康。` 或 `LingAR 全局状态健康。`
+- **退出码 `2`**：逐行输出问题代码、路径与原因。
+
+```bash
+# 诊断项目规则健康度
+lingar doctor
+
+# 诊断全局规则健康度
+lingar doctor -g
+```
+
+### 3.8 `lingar update` — 显式升级官方规则目录锁
+
+升级 `lingar` CLI 版本后，`target sync` 会锁定既有 `manifest.json` 中的 `catalog.version` 拒绝隐式跨版本改写；只有显式执行 `lingar update` 才会更新 `catalog` 版本锁，并在同一事务中清理旧版拆分前的遗留受管文件、写入新版规则产物：
+
+```bash
+# 升级项目官方规则目录锁并同步产物
+lingar update --yes
+
+# 升级全局官方规则目录锁并同步产物
+lingar update -g --yes
+```
+
+---
+
+## 4. 选项参数速查表与安全模型
+
+### 4.1 CLI 全量选项参数表
+
+所有带值选项均支持 `--option <value>` 或 `--option=<value>` 两种写法：
+
+| 选项 | 适用范围 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `-g, --global` | 全局 | `false` | 切换到用户级全局模式（默认 `~`，支持 `LINGAR_GLOBAL_HOME` 环境变量覆盖；与 `--cwd`、`--frontend-root`、`--backend-root` 互斥） |
+| `--cwd <path>` | 全局（仅项目模式） | 最近 Git 根或当前目录 | 显式指定目标项目根目录（不能与 `-g` / `--global` 同时使用） |
+| `--yes` | 所有写入命令 | `false` | 确认执行已打印的 `ADD/MODIFY/DELETE/SKIP` 写入计划（无 TTY 时必需） |
+| `--with-deps` | `init` / `add` | TTY 下自动允许，非 TTY 下 `false` | 授权自动纳入模块声明的必需依赖（`requires`） |
+| `--force` | 所有写入命令 | `false` | 当受管文件发生人工修改（哈希漂移）或目标路径已存在非受管同名文件时，授权先备份再覆盖 |
+| `--common` | `init` | `false` | 启用跨栈通用领域（未通过 `--modules` 指定具体通用模块时默认启用全部 `stable` 的 `common.*` 模块） |
+| `--frontend` | `init` | `false` | 启用前端领域规则 |
+| `--frontend-language <lang>` | `init` | `typescript` | 指定前端语言（当前支持 `typescript`） |
+| `--frontend-framework <fw\|none>` | `init` | `vue` | 指定前端框架（支持 `vue`，或传 `none` 仅启用语言基线与所选 `shared` 模块） |
+| `--frontend-root <path>` | `init`（仅项目模式） | — | 限定前端官方规则匹配范围的相对 POSIX 子目录（如 `apps/web`） |
+| `--backend` | `init` | `false` | 启用后端领域规则 |
+| `--backend-language <lang>` | `init` | `java` | 指定后端语言（当前支持 `java`） |
+| `--backend-framework <fw\|none>` | `init` | `spring-boot` | 指定后端框架（支持 `spring-boot`，或传 `none` 仅启用 `backend.java` 语言基线） |
+| `--backend-root <path>` | `init`（仅项目模式） | — | 限定后端官方规则匹配范围的相对 POSIX 子目录（如 `services/order`） |
+| `--modules <ids>` | `init` | — | 逗号分隔的附加模块列表（支持 canonical ID 或当前领域短名） |
+| `--agents <names\|auto>` | `init` | — | 逗号分隔的目标 Agent（`cursor,codex,claude,qoder,vscode`）或 `auto` |
+| `--module <id>` | `add` / `remove` | — | 位置参数 `<module>` 的具名等价写法 |
+| `--agent <name>` | `target add` / `remove` | — | 位置参数 `<agent>` 的具名等价写法 |
+| `--rule-language <locale>` | `init` | `zh-CN` | 规则文档语言（当前固定为 `zh-CN`） |
+| `--debug` | 全局 | `false` | 发生未预期错误时在 stderr 输出底层堆栈与内部原因 |
+| `-h, --help` | 全局 | `false` | 显示 CLI 帮助信息并以 `0` 退出 |
+| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.0.0`）并以 `0` 退出 |
+
+### 4.2 安全写入模型与退出码约定
+
+1. **先预览后执行（`ADD / MODIFY / DELETE / SKIP`）**：所有写入命令在落盘前均先计算完整候选产物并打印文件级变更计划；完全幂等无变化时直接跳过写入。
+2. **三级显式授权边界（无隐式猜测）**：
+   - `--yes`：**仅确认**终端展示的写入计划，绝不暗中放行未声明的依赖或覆盖人工修改。
+   - `--with-deps`：非交互模式下显式授权补齐模块的必需依赖（终端会打印 `依赖补齐：...`；若存在如 `mybatis-plus` 与 `mybatis` 的职责重叠，会输出 `职责重叠：...` 提示）。
+   - `--force`：当 LingAR 通过 `manifest.json` 中的 `sha256` 检测到受管独占文件或受管区块被手工改动（`FILE_DRIFT`），或目标独占文件已存在且不属于 LingAR（`FILE_CONFLICT`）时，默认拒绝写入（退出码 `2`）；审查 `lingar diff` 后传入 `--force` 才会先完整备份原文件再执行覆盖。
+3. **共享文件受管区块保护**：对于 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md`（以及全局模式对应的入口文件），LingAR 仅更新 `<!-- lingar:managed:start routing-v1 -->` 与 `<!-- lingar:managed:end routing-v1 -->` 之间的路由区块，**区块外的用户手写文档内容逐字节保留**；移除对应 Agent 时也仅剥离受管区块而不误删用户正文。
+4. **原子写入与事务日志回滚**：每次变更先在 `.lingar/backups/<operationId>/`（或 `~/.lingar/backups/<operationId>/`）保存修改前快照与 `operation.json` 事务日志，采用临时文件原子 `rename` 替换，并在最后一步提交 `manifest.json`。中途任何一步失败均按日志逆序自动恢复到操作前状态。
+5. **稳定退出码契约**：
+   - `0`：执行成功，或 `diff` / `doctor` 检查确认无差异、状态健康。
+   - `1`：参数缺失/冲突、配置格式非法、未知模块/Agent、未授权依赖扩展或自定义规则校验错误。
+   - `2`：检测到文件漂移/冲突、存在 `diff` 差异、`doctor` 发现异常、`catalog` 版本锁不匹配或无 TTY 缺少 `--yes` 确认。
+   - `3`：文件系统写入失败且已触发事务回滚（或回滚异常），输出备份目录路径供核查。
+   - `4`：未预期内部错误（可附加 `--debug` 查看详细原因）。
+
+---
+
+## 5. 内置官方模块清单（Catalog `v1.4.0`）
+
+官方规则采用对称可扩展的 4 层目录架构（`rules/common/`、`rules/frontend/{shared,vue}/`、`rules/backend/{shared,java}/`），当前 `v1.4.0` 共包含 **24 个正式模块**，展开为 **57 份按 `globs` 聚焦生效的规则文档**。
+
+### 5.1 跨栈通用模块（`common.*`：2 个模块 / 2 份规则）
+
+| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 说明 |
+| --- | --- | :---: | --- | --- |
+| `common.security` | `security` | 1 | 无 | 跨技术栈密钥零硬编码、允许列表脱敏与外部输入边界校验约定 |
+| `common.git` | `git` | 1 | 无 | 跨技术栈原子提交、Conventional Commits、分支卫生与锁文件一致性约定 |
+
+### 5.2 前端模块（`frontend.*`：12 个模块 / 19 份规则）
+
+| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 说明 |
+| --- | --- | :---: | --- | --- |
+| `frontend.typescript` | `typescript` | 1 | 无 | TypeScript 类型、模块和错误处理约定（`--frontend` 默认语言基线） |
+| `frontend.vue` | `vue` | 8 | `frontend.typescript` | Vue 3 框架、项目结构、组件、响应式、组合式函数、可访问性、性能与测试约定（`--frontend` 默认框架） |
+| `frontend.vite` | `vite` | 1 | `frontend.typescript` | Vite 构建、环境变量与资源约定 |
+| `frontend.vue-router` | `vue-router` | 1 | `frontend.vue` | Vue Router 路由、守卫和元信息约定 |
+| `frontend.axios` | `axios` | 1 | `frontend.typescript` | Axios 实例、错误归一化与请求生命周期 |
+| `frontend.pinia` | `pinia` | 1 | `frontend.vue` | Pinia store 状态和副作用边界 |
+| `frontend.element-plus` | `element-plus` | 1 | `frontend.vue` | Element Plus 表单、反馈和危险操作约定 |
+| `frontend.unocss` | `unocss` | 1 | `frontend.typescript` | UnoCSS 原子类、shortcuts 和主题约定 |
+| `frontend.echarts` | `echarts` | 1 | `frontend.typescript` | ECharts 生命周期、数据和可访问性约定 |
+| `frontend.i18n` | `i18n` | 1 | `frontend.typescript` | 前端文案、locale、格式化、回退和翻译资源约定 |
+| `frontend.storage` | `storage` | 1 | `frontend.typescript` | 浏览器存储选型、版本、迁移、安全和容量约定 |
+| `frontend.interaction` | `interaction` | 1 | `frontend.typescript` | 异步按钮、语义操作、危险确认和通用交互反馈约定 |
+
+### 5.3 后端跨语言共享与 Java 模块（`backend.*`：10 个模块 / 36 份规则）
+
+| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 说明 |
+| --- | --- | :---: | --- | --- |
+| `backend.redis` | —（写完整 ID） | 3 | 无 | 跨语言 Redis 缓存建模、一致性、容量与运维约定 |
+| `backend.openapi` | —（写完整 ID） | 3 | 无 | 跨语言 OpenAPI 端点契约、Schema、脱敏示例与兼容性治理约定 |
+| `backend.java` | `java` | 6 | 无 | Java 语言、项目结构、异常、并发、测试和工程质量约定（`--backend` 默认语言基线） |
+| `backend.java.spring-boot` | `spring-boot` | 8 | `backend.java` | Spring Boot 分层、API、配置、校验与错误模型、事务、韧性、可观测性和测试约定（`--backend` 默认框架） |
+| `backend.java.mybatis` | `mybatis` | 3 | `backend.java` | MyBatis Mapper、动态 SQL、事务和查询性能约定 |
+| `backend.java.mybatis-plus` | `mybatis-plus` | 3 | `backend.java.mybatis` | MyBatis-Plus CRUD、写安全和插件治理约定（与 `backend.java.mybatis` 声明职责重叠提示） |
+| `backend.java.redis` | `redis` | 1 | `backend.java`, `backend.redis` | Java Spring Data Redis 客户端、RedisTemplate、CacheManager 与序列化类型安全约定 |
+| `backend.java.redisson` | `redisson` | 3 | `backend.java.redis` | Redisson 分布式锁、协调原语和可靠性约定（传递包含 `backend.java.redis` 与 `backend.redis`） |
+| `backend.java.spring-security` | `spring-security` | 5 | `backend.java.spring-boot` | Spring Security 认证、会话、授权、Web 防护、审计和测试约定 |
+| `backend.java.openapi` | `openapi` | 1 | `backend.java.spring-boot`, `backend.openapi` | Java Springdoc 注解、Bean Validation 映射、分组导出与契约漂移校验约定 |
+
+> **说明**：在启用了 Java 后端的配置中，短名称 `redis` 和 `openapi` 默认指向 `backend.java.redis` 与 `backend.java.openapi`，并通过依赖闭包自动组合跨语言共享层（`backend.redis` / `backend.openapi`）与 Java 客户端集成规则；若仅需跨语言契约层，显式指定完整 ID `backend.redis` 或 `backend.openapi` 即可。
+
+---
+
+## 6. 项目自定义规则与覆盖机制
+
+除了官方模块，你可以在 `.lingar/rules/custom/`（项目模式）或 `~/.lingar/rules/custom/`（全局模式）下编写团队或个人专属的 UTF-8 Markdown 规则，目录名与文件名均使用小写 `kebab-case`（不允许符号链接或 `..` 越界路径）。
+
+### 6.1 Frontmatter 契约与目录前缀映射
+
+每份自定义规则必须包含 `id`、`title`、`description` 和非空相对路径 `globs` 四个 YAML frontmatter 字段，且 `id` 必须匹配所在子目录对应的前缀：
+
+| 自定义规则相对路径（相对 `custom/`） | 要求的 `id` 前缀 |
+| --- | --- |
+| `common/<topic>.md` 或 `common/<subdir>/<topic>.md` | `custom.common`（如 `custom.common.security`、`custom.common.audit`） |
+| `frontend/shared/<tech>/<topic>.md` 或 `frontend/<tech>/<topic>.md` | `custom.frontend.<tech>`（如 `custom.frontend.storage`） |
+| `frontend/<framework>/core/<topic>.md` 或 `frontend/<framework>/<topic>.md` | `custom.frontend.<framework>`（如 `custom.frontend.vue.component-boundary`） |
+| `frontend/<framework>/<module>/<topic>.md` | `custom.frontend.<module>`（如 `custom.frontend.pinia.persistence`） |
+| `backend/shared/<tech>/<topic>.md` | `custom.backend.<tech>`（如 `custom.backend.redis.cache`） |
+| `backend/<lang>/general/<topic>.md` | `custom.backend.<lang>`（如 `custom.backend.java.transaction`、`custom.backend.go.concurrency`） |
+| `backend/<lang>/<tech>/<topic>.md` | `custom.backend.<lang>.<tech>`（如 `custom.backend.java.spring-boot.transactions`） |
+
+### 6.2 新增追加规则 vs 精确覆盖同名官方规则
+
+- **新增追加规则**：当去掉 `custom.` 前缀后的 ID 不与任何已启用官方展开规则重名时，作为补充规则一并编译到所有已启用 Agent。
+
+  示例 `.lingar/rules/custom/frontend/vue/core/component-boundary.md`：
+
+  ```markdown
+  ---
+  id: custom.frontend.vue.component-boundary
+  title: 组件职责边界
+  description: 定义页面组件与业务组件的数据访问边界
+  globs:
+    - "**/src/**/*.vue"
+  ---
+
+  # 组件职责边界
+
+  页面组件不得直接读写底层 `localStorage`，必须通过领域 composable 或 store 访问。
+  ```
+
+- **精确覆盖官方规则**：当 `custom.<official-rule-id>` 去掉 `custom.` 后与某条官方展开规则 ID 完全一致时，**自动替换**该条官方规则，而同一模块下的其他官方子规则继续保留。
+  - 单文档模块覆盖示例：创建 `.lingar/rules/custom/common/security/baseline.md` 并声明 `id: custom.common.security`，即可覆盖官方 `common.security`。
+  - 多文档模块单主题覆盖示例：创建 `.lingar/rules/custom/frontend/vue/core/project-structure.md` 并声明 `id: custom.frontend.vue.project-structure`（或 `.lingar/rules/custom/backend/java/spring-boot/transactions.md` 声明 `id: custom.backend.java.spring-boot.transactions`），即可仅替换该子主题规则，保留 `frontend.vue` 或 `spring-boot` 的其余 7 份官方规则。
+
+### 6.3 校验并同步自定义规则
+
+编辑自定义规则文件后，先校验再同步到所有已启用编辑器：
+
+```bash
+# 项目模式：校验并同步自定义规则到所有已启用 Agent
+lingar doctor
+lingar target sync --yes
+
+# 全局模式：校验并同步 ~/.lingar/rules/custom/ 下的全局自定义规则
+lingar doctor -g
+lingar target sync -g --yes
+```
+
+---
+
+## 7. 本地开发与贡献
+
+贡献代码或本地调试 `lingar` 需要 **Node.js 22 或 24**。
 
 ```bash
 npm ci
@@ -14,91 +421,26 @@ npm run build
 npm start -- --help
 ```
 
-常用脚本：
+常用开发与发布校验脚本：
 
-- `npm run dev -- <参数>`：直接运行 TypeScript 源码，适合本地开发。
-- `npm start -- <参数>`：运行已经构建的 `dist/cli.js`。
-- `npm run check`：依次执行类型检查、Lint 和全部测试。
-- `npm run test:unit`、`test:integration`、`test:package`：分别运行对应测试层级。
-- `npm run test:coverage`：运行覆盖率检查。
-- `npm run pack:check`：构建并检查 npm 包内容契约。
+- `npm run dev -- <参数>`：通过 `tsx` 直接运行 TypeScript 源码 `src/cli.ts`，适合本地开发调试。
+- `npm start -- <参数>`：运行构建后的 `dist/cli.js`。
+- `npm run build`：使用 `esbuild` 构建单文件 CLI 产物 `dist/cli.js`。
+- `npm run check`：依次执行类型检查（`npm run typecheck`）、ESLint 检查（`npm run lint`）和全部测试（`npm test`）。
+- `npm run test:unit`、`npm run test:integration`、`npm run test:package`：分别运行单元、集成和真实离线 tarball 安装冒烟测试。
+- `npm run test:coverage`：运行单元与集成测试覆盖率检查。
+- `npm run pack:check`：构建并校验 npm 发布包内容与无源码路径泄漏契约。
 
-`npm pack` 会通过 `prepack` 自动构建；`npm publish` 会通过 `prepublishOnly` 自动执行完整发布前检查。
+`npm pack` 会通过 `prepack` 自动触发构建；`npm publish` 会通过 `prepublishOnly` 自动执行完整类型、Lint、测试、覆盖率与包契约检查。
 
-## 使用
-
-### 项目级模式（默认 / `--cwd`）
-
-```bash
-npx lingar --help
-npx lingar init --common --frontend --backend --modules frontend.vue-router,backend.java.mybatis-plus --agents cursor,codex --with-deps --yes
-npx lingar init --frontend --frontend-framework none --modules frontend.vite,frontend.axios,frontend.storage --agents cursor,claude --with-deps --yes
-npx lingar init --frontend --frontend-root apps/web --backend --backend-root services/order --agents cursor,codex --with-deps --yes
-npx lingar add common.security --yes
-npx lingar add frontend.axios --yes
-npx lingar remove frontend.axios --yes
-npx lingar list
-npx lingar target add claude --yes
-npx lingar target sync --yes
-npx lingar update --yes
-npx lingar diff
-npx lingar doctor
-```
-
-### 用户级全局模式（`-g` / `--global`）
-
-在任意命令后添加 `-g` 或 `--global`，即可将规则安装到当前用户的全局目录（默认 `~`，测试或隔离环境可通过环境变量 `LINGAR_GLOBAL_HOME` 覆盖；不能与 `--cwd`、`--frontend-root`、`--backend-root` 同时使用）：
-
-```bash
-npx lingar init -g --common --agents cursor,codex,claude,qoder,vscode --yes
-npx lingar add -g frontend.typescript --yes
-npx lingar list -g
-npx lingar diff -g
-npx lingar doctor -g
-npx lingar target remove -g codex --yes
-npx lingar update -g --yes
-```
-
-全局模式下，LingAR 状态保存在 `~/.lingar/`（`lingar.config.yaml` 与 `manifest.json` 均标记 `scope: global`，全局自定义规则位于 `~/.lingar/rules/custom/`，备份位于 `~/.lingar/backups/`），并按各 Agent 官方用户级发现机制生成产物：
-
-| Agent | 全局入口 / 受管区块 | 全局规则产物 | 说明 |
-| --- | --- | --- | --- |
-| `claude` (Claude Code) | `~/.claude/CLAUDE.md` | `~/.claude/rules/lingar/*.md` | 通用 `**/*` 规则自动省略 `paths:` 全局生效，文件范围规则保留 `paths:` |
-| `codex` (OpenAI Codex) | `~/.codex/AGENTS.md` | `~/.lingar/rules/codex/lingar-*.md` | 受管路由使用 `~/.lingar/rules/codex/...` 路径，在任意工作目录均可按需读取 |
-| `cursor` (Cursor) | — | `~/.cursor/skills/lingar-<slug>/SKILL.md` | Cursor 不加载 `~/.cursor/rules/*.mdc`，但原生发现 `~/.cursor/skills/` 全局 Agent Skills |
-| `qoder` (Qoder) | `~/.qoder/AGENTS.md` | `~/.qoder/rules/lingar/*.md` | 独立维护 `~/.qoder/AGENTS.md` 受管区块并遵守 100,000 字符上限 |
-| `vscode` (GitHub Copilot) | `~/.copilot/copilot-instructions.md` | `~/.copilot/instructions/lingar-*.instructions.md` | VS Code IDE 用户可在设置中配置 `"chat.instructionsFilesLocations": { "~/.copilot/instructions": true }` 以加载全局路径指令 |
-
-写入命令总是先打印 `ADD/MODIFY/DELETE/SKIP` 计划。无 TTY 时，`--yes` 只确认该计划，`--with-deps` 才允许加入必需依赖；受管文件发生人工修改时还需要审查差异并显式使用 `--force`。`diff` 和 `doctor` 永不写入。
-
-## 规则分层与配置能力
-
-官方规则采用对称可扩展的 4 层目录结构：
-
-- `rules/common/`：跨栈通用基线（`common.security` 密钥与脱敏基线、`common.git` 提交与分支卫生）。
-- `rules/frontend/shared/` 与 `rules/frontend/vue/`：区分框架无关前端模块（TypeScript、Vite、Axios、UnoCSS、ECharts、国际化、浏览器存储、通用交互）与具体框架生态树（Vue 3 核心、Vue Router、Pinia、Element Plus）。
-- `rules/backend/shared/` 与 `rules/backend/java/`：区分跨语言后端契约（`backend.redis`、`backend.openapi`）与语言/框架绑定实现（`backend.java`、Spring Boot、MyBatis、MyBatis-Plus、Spring Data Redis、Redisson、Spring Security、Springdoc），便于平滑扩展 Go、Python、Node 等语言树。
-
-初始化后，期望状态保存在 `.lingar/lingar.config.yaml`（支持可选 `framework`、`domains.common` 以及 Monorepo 子目录 `root` 作用域前缀），已生成状态和目录锁保存在 `.lingar/manifest.json`。项目自定义规则放在 `.lingar/rules/custom/`，例如：
-
-```markdown
----
-id: custom.frontend.vue.component-boundary
-title: 组件边界
-description: 定义项目组件职责
-globs:
-  - "**/src/**/*.vue"
 ---
 
-# 组件边界
+## 8. 规格文档链接
 
-页面组件不得直接访问底层存储。
-```
+完整设计契约与实现规格可在 GitHub 仓库查阅：
 
-一个模块可以生成多份按文件范围生效的规则：例如 `frontend.vue` 会生成 8 份聚焦文档，选择 `backend.java.redis` 或 `backend.java.openapi` 会同时组合跨语言通用规则与 Java 专属集成规则。
-
-官方 canonical Markdown 不写 Agent 专属 frontmatter；生成时 Cursor（`common.*` 自动启用 `alwaysApply: true`）、Claude Code（全局 `**/*` 规则自动省略 `paths` 限制）、Qoder、Copilot 适配器会按各自格式生成作用域元数据。项目自定义规则必须提供 `id`、`title`、`description` 和 `globs` frontmatter。
-
-支持的 Agent 名称为 `cursor`、`codex`、`claude`、`qoder`、`vscode`。`--agents auto` 在项目模式下根据项目内产品痕迹预选（单独存在 `.vscode/` 不会被视为已使用 GitHub Copilot）；在 `-g`/`--global` 模式下检查 `~/.cursor`、`~/.codex`、`~/.claude`、`~/.qoder` 与 `~/.copilot`。
-
-完整产品契约见[需求说明书](需求说明书.md)，模块清单见[规则模块目录](docs/product/规则模块目录.md)，实现契约见[规则生成与 Agent 适配规格](docs/specs/规则生成与-Agent-适配规格.md)。
+- [产品需求说明书（`需求说明书.md`）](https://github.com/lv-ling/lingar/blob/main/%E9%9C%80%E6%B1%82%E8%AF%B4%E6%98%8E%E4%B9%A6.md)
+- [规则模块目录（`docs/product/规则模块目录.md`）](https://github.com/lv-ling/lingar/blob/main/docs/product/%E8%A7%84%E5%88%99%E6%A8%A1%E5%9D%97%E7%9B%AE%E5%BD%95.md)
+- [规则生成与 Agent 适配规格（`docs/specs/规则生成与-Agent-适配规格.md`）](https://github.com/lv-ling/lingar/blob/main/docs/specs/%E8%A7%84%E5%88%99%E7%94%9F%E6%88%90%E4%B8%8E-Agent-%E9%80%82%E9%85%8D%E8%A7%84%E6%A0%BC.md)
+- [npm 发布清单（`docs/release/npm-发布清单.md`）](https://github.com/lv-ling/lingar/blob/main/docs/release/npm-%E5%8F%91%E5%B8%83%E6%B8%85%E5%8D%95.md)
+- [变更日志（`CHANGELOG.md`）](https://github.com/lv-ling/lingar/blob/main/CHANGELOG.md)

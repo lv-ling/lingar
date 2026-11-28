@@ -103,7 +103,7 @@ export interface ManifestFile {
 
 export interface Manifest {
   schemaVersion: 1
-  generator: { name: 'lingar-cli'; version: string }
+  generator: { name: 'lingar'; version: string }
   catalog: { version: string }
   explicitModules: string[]
   resolvedModules: string[]

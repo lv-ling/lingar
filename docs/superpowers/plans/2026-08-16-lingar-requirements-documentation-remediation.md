@@ -1,4 +1,4 @@
-# LingAR CLI 需求文档整改实施计划
+# LingAR 需求文档整改实施计划
 
 **Goal:** 将已批准的需求审查设计落实为一套职责清晰、相互可追踪、可直接指导后续 CLI 技术规划和验收的产品文档。
 
@@ -11,7 +11,7 @@
 - 本计划只整改文档，不实现 CLI、规则正文、生成器或发布脚本。
 - v1.0 必须保留 `init`、`add`、`remove`、`list`、`update`、`diff`、`doctor` 和 `target` 全部命令。
 - v1.0 必须保留 Cursor、Codex、Claude Code、Qoder 和 VS Code/GitHub Copilot 五种目标 Agent。
-- npm 包名固定为 `lingar-cli`，可执行命令固定为 `lingar`，首个正式版本固定为 `1.0.0`。
+- npm 包名固定为 `lingar`，可执行命令固定为 `lingar`，首个正式版本固定为 `1.0.0`。
 - 源码实现约束继续保持 TypeScript + ESM，最低 Node.js 22，发布测试覆盖 Node.js 22 和 24，以及 Windows、macOS、Linux。
 - 官方规则随 npm 包发布，不复制到用户项目；项目只保存配置、manifest 和可选自定义规则。
 - 规则目录顶层固定为 `common`、`frontend`、`backend`；v1 后端语言路径固定为 `backend/java`。
@@ -40,7 +40,7 @@
 ### Documentation repository after this plan
 
 ```text
-lingar-cli/
+lingar/
 ├── 需求说明书.md
 └── docs/
     ├── product/
@@ -63,7 +63,7 @@ lingar-cli/
 ### Future CLI source and package repository
 
 ```text
-lingar-cli/
+lingar/
 ├── package.json
 ├── tsconfig.json
 ├── src/
@@ -149,7 +149,7 @@ Expected: 两个命令均以状态码 1 退出，证明本任务将创建新交�
 Create `docs/reviews/2026-08-16-需求说明书审查报告.md` with this structure:
 
 ```markdown
-# LingAR CLI 需求说明书审查报告
+# LingAR 需求说明书审查报告
 
 > 审查日期：2026-08-16
 > 输入版本：以提交 536f80b 为基线
@@ -377,7 +377,7 @@ Expected: 状态码 1。
 Use these sections:
 
 ```markdown
-# LingAR CLI 规则模块目录
+# LingAR 规则模块目录
 ## 1. 文档职责
 ## 2. 目录层级与命名
 ## 3. 模块元数据契约
@@ -492,7 +492,7 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR CLI 规则生成与 Agent 适配规格
+# LingAR 规则生成与 Agent 适配规格
 ## 1. 职责与非目标
 ## 2. 术语和系统边界
 ## 3. 目录结构
@@ -537,7 +537,7 @@ Manifest at `.lingar/manifest.json`:
 ```json
 {
   "schemaVersion": 1,
-  "generator": { "name": "lingar-cli", "version": "1.0.0" },
+  "generator": { "name": "lingar", "version": "1.0.0" },
   "catalog": { "version": "1.0.0" },
   "explicitModules": ["frontend.vue-router"],
   "resolvedModules": ["frontend.typescript", "frontend.vue", "frontend.vue-router"],
@@ -660,7 +660,7 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR CLI npm 发布清单
+# LingAR npm 发布清单
 ## 1. 发布身份和责任人边界
 ## 2. 运行时与平台基线
 ## 3. `package.json` 契约
@@ -679,7 +679,7 @@ Include:
 
 ```json
 {
-  "name": "lingar-cli",
+  "name": "lingar",
   "version": "1.0.0",
   "type": "module",
   "bin": { "lingar": "dist/cli.js" },
@@ -715,11 +715,11 @@ npm pack
 Fresh-directory flow:
 
 ```bash
-mkdir lingar-cli-pack-verify
-cd lingar-cli-pack-verify
+mkdir lingar-pack-verify
+cd lingar-pack-verify
 npm init -y
-npm install ../lingar-cli-1.0.0.tgz
-npx lingar-cli --help
+npm install ../lingar-1.0.0.tgz
+npx lingar --help
 ./node_modules/.bin/lingar --version
 ```
 
@@ -732,9 +732,9 @@ The matrix includes Node.js 22/24 on Windows/macOS/Linux, with `--help`, `--vers
 Post-publish:
 
 ```bash
-npm view lingar-cli version license repository
-npx lingar-cli@1.0.0 --version
-npx lingar-cli@1.0.0 --help
+npm view lingar version license repository
+npx lingar@1.0.0 --version
+npx lingar@1.0.0 --help
 ```
 
 Check package name/version again immediately before publishing. Unscoped packages are public; the maintainer must satisfy current npm 2FA or approved publishing identity requirements.
@@ -747,7 +747,7 @@ Run:
 rg -n '^## ([1-9]|10)\.' docs/release/npm-发布清单.md
 rg -n 'Node\.js 22|Node\.js 24|Windows|macOS|Linux' docs/release/npm-发布清单.md
 rg -n 'npm ci|typecheck|lint|npm test|build|pack:check|npm pack' docs/release/npm-发布清单.md
-rg -n 'npx lingar-cli@1\.0\.0|npm view lingar-cli' docs/release/npm-发布清单.md
+rg -n 'npx lingar@1\.0\.0|npm view lingar' docs/release/npm-发布清单.md
 ```
 
 Expected: 10 个章节、完整平台矩阵、质量门禁和发布后命令。
@@ -789,7 +789,7 @@ Expected: 状态码 1。
 Use:
 
 ```markdown
-# LingAR CLI 需求追踪矩阵
+# LingAR 需求追踪矩阵
 
 | 需求编号 | 主 PRD 章节 | 模块目录/技术规格 | 验收场景 | 外部依据 | 状态 |
 | --- | --- | --- | --- | --- | --- |

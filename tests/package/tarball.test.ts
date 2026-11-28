@@ -14,7 +14,7 @@ test('published tarball installs and runs without registry or source paths', asy
   const installDirectory = await mkdtemp(path.join(tmpdir(), 'lingar-install-'))
   const project = await mkdtemp(path.join(tmpdir(), 'lingar-packed-project-'))
   execFileSync('npm', ['pack', '--pack-destination', packDirectory, '--cache', cache], { cwd: repositoryRoot, stdio: 'pipe' })
-  const tarball = path.join(packDirectory, 'lingar-cli-1.0.0.tgz')
+  const tarball = path.join(packDirectory, 'lingar-1.0.0.tgz')
   execFileSync('npm', ['install', '--prefix', installDirectory, tarball, '--cache', cache, '--offline', '--ignore-scripts'], { cwd: repositoryRoot, stdio: 'pipe' })
   const binary = path.join(installDirectory, `node_modules/.bin/lingar${process.platform === 'win32' ? '.cmd' : ''}`)
   const executionOptions = { encoding: 'utf8' as const, shell: process.platform === 'win32' }
@@ -22,6 +22,8 @@ test('published tarball installs and runs without registry or source paths', asy
   execFileSync(binary, ['init', '--cwd', project, '--common', '--frontend', '--modules', 'frontend.vue-router', '--agents', 'cursor,codex,claude', '--with-deps', '--yes'], executionOptions)
   execFileSync(binary, ['diff', '--cwd', project], executionOptions)
   execFileSync(binary, ['doctor', '--cwd', project], executionOptions)
+  const manifest = JSON.parse(await readFile(path.join(project, '.lingar/manifest.json'), 'utf8')) as { generator: { name: string } }
+  assert.equal(manifest.generator.name, 'lingar')
   const commonSecurity = await readFile(path.join(project, '.cursor/rules/lingar-common-security.mdc'), 'utf8')
   assert.match(commonSecurity, /^alwaysApply: true$/mu)
   const vueStructure = await readFile(path.join(project, '.cursor/rules/lingar-frontend-vue-project-structure.mdc'), 'utf8')

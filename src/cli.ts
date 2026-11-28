@@ -4,7 +4,7 @@ import { runCommand, type CommandOptions } from './commands/commands.js'
 import { asLingARError, LingARError } from './errors.js'
 
 const VERSION = '1.0.0'
-const HELP = `LingAR CLI ${VERSION}
+const HELP = `LingAR ${VERSION}
 
 用法：lingar <command> [options]
 

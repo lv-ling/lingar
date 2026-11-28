@@ -6,6 +6,7 @@ import { AGENTS, type Agent, type CandidateFile, type Manifest } from '../types.
 import { assertNoSymlinkAncestors } from '../config/safePath.js'
 
 export const MANIFEST_PATH = '.lingar/manifest.json'
+const SUPPORTED_GENERATOR_NAMES = new Set(['lingar', 'lingar-cli'])
 
 export function sha256(content: string): string {
   const normalized = content.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n')
@@ -25,7 +26,7 @@ export async function readManifest(projectRoot: string): Promise<Manifest> {
 export function createManifest(options: { catalogVersion: string; explicitModules: string[]; resolvedModules: string[]; agents: Agent[]; candidates: CandidateFile[] }): Manifest {
   return {
     schemaVersion: 1,
-    generator: { name: 'lingar-cli', version: '1.0.0' },
+    generator: { name: 'lingar', version: '1.0.0' },
     catalog: { version: options.catalogVersion },
     explicitModules: [...options.explicitModules].sort(),
     resolvedModules: [...options.resolvedModules].sort(),
@@ -45,7 +46,17 @@ export function serializeManifest(manifest: Manifest): string {
 }
 
 export function validateManifest(value: unknown): Manifest {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !isRecord(value.generator) || value.generator.name !== 'lingar-cli' || !isRecord(value.catalog) || typeof value.catalog.version !== 'string' || !Array.isArray(value.files)) {
+  if (
+    !isRecord(value)
+    || value.schemaVersion !== 1
+    || !isRecord(value.generator)
+    || typeof value.generator.name !== 'string'
+    || !SUPPORTED_GENERATOR_NAMES.has(value.generator.name)
+    || typeof value.generator.version !== 'string'
+    || !isRecord(value.catalog)
+    || typeof value.catalog.version !== 'string'
+    || !Array.isArray(value.files)
+  ) {
     throw new LingARError('manifest schema 无效', { errorCode: 'MANIFEST_INVALID', path: MANIFEST_PATH })
   }
   const manifest = value as unknown as Manifest
@@ -59,7 +70,10 @@ export function validateManifest(value: unknown): Manifest {
     }
     paths.add(file.path)
   }
-  return manifest
+  return {
+    ...manifest,
+    generator: { name: 'lingar', version: value.generator.version },
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

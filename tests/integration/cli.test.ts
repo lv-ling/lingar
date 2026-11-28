@@ -237,7 +237,7 @@ test('v1.3 to v1.4 lingar update migrates redis and openapi split rules transact
   )
   await writeFile(path.join(stateDirectory, 'manifest.json'), `${JSON.stringify({
     schemaVersion: 1,
-    generator: { name: 'lingar-cli', version: '1.0.0' },
+    generator: { name: 'lingar', version: '1.0.0' },
     catalog: { version: '1.3.0' },
     explicitModules: ['backend.java.openapi', 'backend.java.redis', 'backend.java.spring-boot'],
     resolvedModules: ['backend.java', 'backend.java.openapi', 'backend.java.redis', 'backend.java.spring-boot'],
@@ -277,9 +277,11 @@ test('v1.3 to v1.4 lingar update migrates redis and openapi split rules transact
   assert.match(await readFile(path.join(project, '.cursor/rules/lingar-backend-java-openapi.mdc'), 'utf8'), /# Springdoc OpenAPI 集成规则/u)
 
   const manifest = JSON.parse(await readFile(path.join(stateDirectory, 'manifest.json'), 'utf8')) as {
+    generator: { name: string }
     catalog: { version: string }
     resolvedModules: string[]
   }
+  assert.equal(manifest.generator.name, 'lingar')
   assert.equal(manifest.catalog.version, '1.4.0')
   assert.ok(manifest.resolvedModules.includes('backend.redis'))
   assert.ok(manifest.resolvedModules.includes('backend.openapi'))

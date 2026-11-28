@@ -1,6 +1,6 @@
-# LingAR CLI
+# LingAR
 
-LingAR CLI 按项目选择技术规则（当前规则目录 `v1.4.0`，共 24 个模块 / 57 份聚焦规则），并为 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 生成可重建的项目内适配文件。
+LingAR 按项目选择技术规则（当前规则目录 `v1.4.0`，共 24 个模块 / 57 份聚焦规则），并为 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 生成可重建的项目内适配文件。
 
 ## 开发
 
@@ -28,19 +28,19 @@ npm start -- --help
 ## 使用
 
 ```bash
-npx lingar-cli --help
-npx lingar-cli init --common --frontend --backend --modules frontend.vue-router,backend.java.mybatis-plus --agents cursor,codex --with-deps --yes
-npx lingar-cli init --frontend --frontend-framework none --modules frontend.vite,frontend.axios,frontend.storage --agents cursor,claude --with-deps --yes
-npx lingar-cli init --frontend --frontend-root apps/web --backend --backend-root services/order --agents cursor,codex --with-deps --yes
-npx lingar-cli add common.security --yes
-npx lingar-cli add frontend.axios --yes
-npx lingar-cli remove frontend.axios --yes
-npx lingar-cli list
-npx lingar-cli target add claude --yes
-npx lingar-cli target sync --yes
-npx lingar-cli update --yes
-npx lingar-cli diff
-npx lingar-cli doctor
+npx lingar --help
+npx lingar init --common --frontend --backend --modules frontend.vue-router,backend.java.mybatis-plus --agents cursor,codex --with-deps --yes
+npx lingar init --frontend --frontend-framework none --modules frontend.vite,frontend.axios,frontend.storage --agents cursor,claude --with-deps --yes
+npx lingar init --frontend --frontend-root apps/web --backend --backend-root services/order --agents cursor,codex --with-deps --yes
+npx lingar add common.security --yes
+npx lingar add frontend.axios --yes
+npx lingar remove frontend.axios --yes
+npx lingar list
+npx lingar target add claude --yes
+npx lingar target sync --yes
+npx lingar update --yes
+npx lingar diff
+npx lingar doctor
 ```
 
 写入命令总是先打印 `ADD/MODIFY/DELETE/SKIP` 计划。无 TTY 时，`--yes` 只确认该计划，`--with-deps` 才允许加入必需依赖；受管文件发生人工修改时还需要审查差异并显式使用 `--force`。`diff` 和 `doctor` 永不写入。

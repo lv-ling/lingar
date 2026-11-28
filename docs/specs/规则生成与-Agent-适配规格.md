@@ -1,4 +1,4 @@
-# LingAR CLI 规则生成与 Agent 适配规格
+# LingAR 规则生成与 Agent 适配规格
 
 > 面向版本：v1.x（当前规则目录 v1.4 / `1.4.0`）
 > 规范性输入：[`需求说明书.md`](../../需求说明书.md)、[规则模块目录](../product/规则模块目录.md)、[外部事实核验](../reviews/2026-08-16-外部事实核验.md)
@@ -29,7 +29,7 @@
 ### 3.1 CLI 源码与包仓库
 
 ```text
-lingar-cli/
+lingar/
 ├── package.json
 ├── tsconfig.json
 ├── src/
@@ -142,7 +142,7 @@ customRulesDir: .lingar/rules/custom
 ```json
 {
   "schemaVersion": 1,
-  "generator": { "name": "lingar-cli", "version": "1.0.0" },
+  "generator": { "name": "lingar", "version": "1.0.0" },
   "catalog": { "version": "1.4.0" },
   "explicitModules": ["common.security", "frontend.vue", "frontend.vue-router"],
   "resolvedModules": ["common.security", "frontend.typescript", "frontend.vue", "frontend.vue-router"],

@@ -3,7 +3,7 @@ import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { createManifest, sha256 } from '../../src/manifest/manifest.js'
+import { createManifest, sha256, validateManifest } from '../../src/manifest/manifest.js'
 import { commitPlan, createPlan } from '../../src/transaction/transaction.js'
 import type { CandidateFile, Manifest } from '../../src/types.js'
 
@@ -12,7 +12,7 @@ test('transaction failure restores prior files and removes partial additions', a
   await writeFile(path.join(project, 'a.md'), 'old\n')
   const previous: Manifest = {
     schemaVersion: 1,
-    generator: { name: 'lingar-cli', version: '1.0.0' },
+    generator: { name: 'lingar', version: '1.0.0' },
     catalog: { version: '1.0.0' },
     explicitModules: [],
     resolvedModules: [],
@@ -24,9 +24,24 @@ test('transaction failure restores prior files and removes partial additions', a
     { path: 'b.md', kind: 'exclusive', owners: ['cursor'], sources: ['new@1'], content: 'added\n' },
   ]
   const manifest = createManifest({ catalogVersion: '1.0.0', explicitModules: [], resolvedModules: [], agents: ['cursor'], candidates })
+  assert.equal(manifest.generator.name, 'lingar')
   const plan = await createPlan(project, candidates, manifest, previous)
   await assert.rejects(commitPlan(project, plan, undefined, { failAfterWrites: 1 }))
   assert.equal(await readFile(path.join(project, 'a.md'), 'utf8'), 'old\n')
   await assert.rejects(access(path.join(project, 'b.md')))
   await assert.rejects(access(path.join(project, '.lingar/manifest.json')))
+})
+
+test('manifest validation accepts both lingar and legacy generator name and normalizes to lingar', () => {
+  const legacyGeneratorName = ['lingar', 'cli'].join('-')
+  const parsed = validateManifest({
+    schemaVersion: 1,
+    generator: { name: legacyGeneratorName, version: '1.0.0' },
+    catalog: { version: '1.3.0' },
+    explicitModules: ['frontend.vue'],
+    resolvedModules: ['frontend.typescript', 'frontend.vue'],
+    agents: ['cursor'],
+    files: [],
+  })
+  assert.equal(parsed.generator.name, 'lingar')
 })

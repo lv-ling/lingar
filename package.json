@@ -1,5 +1,5 @@
 {
-  "name": "lingar-cli",
+  "name": "lingar",
   "version": "1.0.0",
   "description": "按需生成并安全同步多种 AI 编码 Agent 项目规则的 CLI",
   "keywords": [
@@ -13,6 +13,14 @@
   ],
   "author": "lvling",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lv-ling/lingar.git"
+  },
+  "homepage": "https://github.com/lv-ling/lingar#readme",
+  "bugs": {
+    "url": "https://github.com/lv-ling/lingar/issues"
+  },
   "type": "module",
   "bin": {
     "lingar": "dist/cli.js"

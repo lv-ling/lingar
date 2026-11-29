@@ -443,8 +443,8 @@ npm start -- --help
 
 完整设计契约与实现规格可在 GitHub 仓库查阅：
 
-- [产品需求说明书（`需求说明书.md`）](https://github.com/lv-ling/rulecast/blob/main/%E9%9C%80%E6%B1%82%E8%AF%B4%E6%98%8E%E4%B9%A6.md)
-- [规则模块目录（`docs/product/规则模块目录.md`）](https://github.com/lv-ling/rulecast/blob/main/docs/product/%E8%A7%84%E5%88%99%E6%A8%A1%E5%9D%97%E7%9B%AE%E5%BD%95.md)
-- [规则生成与 Agent 适配规格（`docs/specs/规则生成与-Agent-适配规格.md`）](https://github.com/lv-ling/rulecast/blob/main/docs/specs/%E8%A7%84%E5%88%99%E7%94%9F%E6%88%90%E4%B8%8E-Agent-%E9%80%82%E9%85%8D%E8%A7%84%E6%A0%BC.md)
-- [npm 发布清单（`docs/release/npm-发布清单.md`）](https://github.com/lv-ling/rulecast/blob/main/docs/release/npm-%E5%8F%91%E5%B8%83%E6%B8%85%E5%8D%95.md)
-- [变更日志（`CHANGELOG.md`）](https://github.com/lv-ling/rulecast/blob/main/CHANGELOG.md)
+- [产品需求说明书（`需求说明书.md`）](https://github.com/lv-ling/rulecast/blob/master/%E9%9C%80%E6%B1%82%E8%AF%B4%E6%98%8E%E4%B9%A6.md)
+- [规则模块目录（`docs/product/规则模块目录.md`）](https://github.com/lv-ling/rulecast/blob/master/docs/product/%E8%A7%84%E5%88%99%E6%A8%A1%E5%9D%97%E7%9B%AE%E5%BD%95.md)
+- [规则生成与 Agent 适配规格（`docs/specs/规则生成与-Agent-适配规格.md`）](https://github.com/lv-ling/rulecast/blob/master/docs/specs/%E8%A7%84%E5%88%99%E7%94%9F%E6%88%90%E4%B8%8E-Agent-%E9%80%82%E9%85%8D%E8%A7%84%E6%A0%BC.md)
+- [npm 发布清单（`docs/release/npm-发布清单.md`）](https://github.com/lv-ling/rulecast/blob/master/docs/release/npm-%E5%8F%91%E5%B8%83%E6%B8%85%E5%8D%95.md)
+- [变更日志（`CHANGELOG.md`）](https://github.com/lv-ling/rulecast/blob/master/CHANGELOG.md)

@@ -2,110 +2,56 @@
 
 ## 适用范围
 
-适用于浏览器端 TypeScript、Vue 单文件组件中的 TypeScript、构建配置及前端测试代码。规则用于约束类型建模、模块边界、异常处理和可维护性，不替代格式化器、Lint 或编译器检查。
+适用于前端组件（Vue SFC / JSX / TSX）、状态与服务层、构建脚本及测试代码的类型建模、信任边界校验、异步错误处理与模块依赖管理。
 
-## 编译与类型安全
+## 编译配置与分级边界校验
 
-- 新项目必须开启 `strict`；存量项目不能一次开启时，必须记录迁移范围，并禁止新增未受严格检查的文件。
-- 不得使用 `any`、双重类型断言或 `@ts-ignore` 绕过建模。确需兼容第三方缺陷时，必须将例外限制在最小适配层并说明原因；优先使用带错误说明的 `@ts-expect-error`。
-- 外部输入必须先按 `unknown` 接收并在边界处校验，包括 HTTP 响应、存储内容、URL 参数、`postMessage`、第三方 SDK 和反序列化结果。
-- 禁止假设 TypeScript 类型能提供运行时校验；跨进程、跨网络和持久化边界必须有运行时验证。
-- `null`、`undefined` 和“字段不存在”必须有明确语义。不得用非空断言 `!` 掩盖未证明的状态。
-- 应开启与项目兼容的额外安全选项，例如 `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes` 和 `useUnknownInCatchVariables`；无法开启时必须通过边界函数补足风险。
+- 新项目必须开启 `strict`（已内置 `useUnknownInCatchVariables` 等核心严格检查）；推荐启用 `noUncheckedIndexedAccess`，`exactOptionalPropertyTypes` 在第三方 `.d.ts` 类型兼容时按需启用。
+- 禁止无说明地使用 `any`、双重断言（`as unknown as T`）、非空断言 `!` 或 `@ts-ignore`；确需兼容第三方类型缺陷时，须收敛在最小适配层并使用带原因说明的 `@ts-expect-error`。
+- **按信任边界分级执行运行时校验**：不受信任或易漂移的外部输入（`localStorage`、URL 参数、`postMessage`、第三方 SDK/Webhook、认证与支付等关键载荷）必须先按 `unknown` 接收，并通过 `zod`/`valibot` 或类型守卫完成运行时验证；具备严格契约保障的内部接口（如 OpenAPI/GraphQL 代码生成类型）可直接复用生成契约，无需为每个常规 CRUD 列表手写逐字段守卫样板。
 
-## 类型建模
+## 类型建模与异步函数契约
 
-- 类型应表达业务状态和不变量，优先使用字面量联合、判别联合、泛型约束和不可变数据，而不是松散字符串、布尔组合或大而全的可选字段对象。
-- 对互斥状态使用判别联合，避免同时出现 `loading/error/data` 等彼此矛盾的组合。
-- 公共函数、组件 props、emits、store 状态、API 请求与响应必须具有稳定类型；局部变量可依赖可靠推断，避免重复注解。
-- DTO、领域模型和视图模型职责不同时必须分开，转换应集中在边界层，不得让后端字段结构渗透整个视图层。
-- 对外只暴露所需最小字段；输入参数优先接受只读或窄类型，返回值不得泄露可被调用方任意修改的内部状态。
-- 不得为了“复用”创建无业务含义的超大通用类型。相同字段不代表相同语义。
-- `enum`、字面量联合和常量对象的选择必须在项目内一致；需要运行时值和类型同步时优先使用 `as const` 常量对象。
+- 优先使用字面量联合与判别联合表达互斥业务状态（如 `status: 'idle' | 'loading' | 'ready' | 'error'`），避免松散布尔组合产生矛盾状态；需要运行时常量与类型同步时优先采用 `as const` 对象。
+- 公共函数、组件（Vue SFC / JSX / TSX）的 props 与事件回调、store 状态及 API 契约必须声明稳定显式类型，局部变量依赖可靠类型推断；传输 DTO 与复杂视图模型职责不同时在边界层集中转换。
+- 函数保持单一清晰职责，多参数或布尔行为开关改为具名配置对象；默认不就地修改调用方传入的对象或数组。
+- 公共异步函数须明确返回类型、失败语义与 `AbortSignal` 取消支持；禁止创建悬空 Promise，禁止无意识在循环中串行 `await` 独立任务。
 
-## 函数与异步流程
+## 错误处理与模块依赖边界
 
-- 函数只承担一个可描述职责；参数过多或布尔开关改变多种行为时，应改为命名参数对象或拆分函数。
-- 公共异步函数必须明确成功值、可预期失败和取消行为；不得创建悬空 Promise，也不得静默忽略 rejected Promise。
-- 并发任务必须明确采用串行、全部成功、允许部分失败或竞速取消中的哪一种语义，不得无意识地在循环中串行 `await`。
-- 回调、定时器、事件监听和订阅必须有清理所有权；返回清理函数或在对应生命周期释放。
-- 不得修改调用方传入的对象和数组，除非 API 名称、类型和文档明确声明其为可变操作。
-
-## 错误处理
-
-- `catch` 中按 `unknown` 处理异常，归一化后再向上层传播。不得假设抛出值一定是 `Error`。
-- 错误必须保留原始 cause 和可定位上下文，但不得包含 token、密码、完整个人信息或敏感响应正文。
-- 可恢复业务失败使用明确结果类型或稳定错误类型；真正异常可以抛出。不得用 `null`、空数组或布尔值同时表示成功、无数据和失败。
-- 只在能够恢复、增加上下文或转换协议边界时捕获异常；禁止空 `catch`、只打印日志后继续返回成功，以及同一错误在多层重复记录。
-- `finally` 只用于无论成功失败都必须执行的收尾，不得覆盖原始返回值或异常。
-
-## 模块与依赖边界
-
-- 使用 ESM。模块应围绕稳定职责组织，依赖方向从页面编排指向领域能力和基础设施适配层，禁止底层模块反向依赖页面。
-- 跨模块引用必须通过公开入口，禁止依赖其他模块的内部文件；公开入口不得为了缩短路径无差别重导出全部内容。
-- 类型导入使用 `import type`；仅用于类型的依赖不得产生运行时代码或循环依赖。
-- 禁止通过全局可变单例隐藏依赖。时间、存储、网络和环境能力应能在测试中替换。
-- 新增依赖前必须评估维护状态、许可证、包体积、浏览器兼容性、安全风险和现有能力是否重复。
-
-## 命名与可读性
-
-- 名称必须表达业务含义和单位；布尔值使用可判断前缀，集合使用复数，时间和数量在歧义时标明单位。
-- 禁止使用 `data`、`info`、`item`、`temp` 等无上下文名称承载跨越多行或跨模块的重要对象。
-- 注释解释决策、约束和原因，不复述代码。临时兼容逻辑必须标明移除条件，而不只是写 TODO。
-- 魔法数字、协议字符串和跨文件复用的约束值应集中为具名常量；仅在单一局部且含义显然的值不必过度抽象。
-
-## 安全与数据保护
-
-- 客户端类型声明、编译期常量与前端分支不得当作授权边界；动态属性访问、URL、HTML 与正则输入须在运行期校验或转义（密钥零硬编码与允许列表脱敏遵循 `common.security`）。
-
-## 测试要求
-
-- 领域转换、边界校验、状态机和错误归一化必须有单元测试，至少覆盖成功、空值、边界和失败分支。
-- 编译期契约可用类型测试验证；运行时行为不得只依赖“能够通过类型检查”。
-- 测试替身必须保持真实接口语义，禁止用宽泛 `any` mock 让错误调用通过。
-- 修复类型或边界缺陷时必须增加能够防止回归的最小测试。
+- `catch` 中一律按 `unknown` 归一化异常并保留原始 `cause`（敏感信息脱敏遵循 `common.security`）；可预期业务分支优先用结果类型表达，禁止空 `catch` 或用 `null`/空数组混淆“无数据”与“请求失败”。
+- 统一使用 ESM 与 `import type` 隔离纯类型导入，防止引入运行时循环依赖；依赖方向由页面编排单向指向领域能力与基础设施层，跨模块仅通过显式具名公开入口引用，禁止无差别 `export *` 桶文件与隐藏全局可变单例。
 
 ## 正确示例
 
 ```ts
-interface UserDto {
-  id: string
-  displayName: string
+export interface AuthSessionPayload {
+  userId: string
+  expiresAt: number
 }
 
-function isUserDto(value: unknown): value is UserDto {
-  if (typeof value !== 'object' || value === null) return false
-  const record = value as Record<string, unknown>
-  return typeof record.id === 'string' && typeof record.displayName === 'string'
-}
-
-export function parseUserDto(value: unknown): UserDto {
-  if (!isUserDto(value)) throw new TypeError('Invalid user response')
-  return value
+export function parseAuthSession(raw: unknown): AuthSessionPayload {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new TypeError('Invalid session payload')
+  }
+  const record = raw as Record<string, unknown>
+  if (typeof record.userId !== 'string' || typeof record.expiresAt !== 'number') {
+    throw new TypeError('Invalid session fields')
+  }
+  return { userId: record.userId, expiresAt: record.expiresAt }
 }
 ```
 
 ## 反例
 
 ```ts
-export async function loadUser(id: any) {
+export async function loadSession(rawUrlParam: any) {
   try {
-    const response = await fetch(`/api/users/${id}`)
-    return (await response.json()) as UserDto
+    return JSON.parse(decodeURIComponent(rawUrlParam)) as AuthSessionPayload
   } catch {
     return null
   }
 }
 ```
 
-该反例让不受信任输入直接通过断言，混淆“未找到”和“请求失败”，并吞掉了失败上下文。
-
-## 自检清单
-
-- [ ] 是否在边界处验证了所有外部输入？
-- [ ] 是否不存在无说明的 `any`、非空断言和类型忽略？
-- [ ] 类型是否排除了互相矛盾的状态？
-- [ ] 异步并发、取消和失败语义是否明确？
-- [ ] 模块依赖方向和公开入口是否清晰？
-- [ ] 错误与日志是否避免敏感信息？
-- [ ] 关键边界和失败分支是否有测试？
+该反例使用 `any` 与类型断言直接信任 URL 外部输入，并用空 `catch` 吞掉解析异常上下文。

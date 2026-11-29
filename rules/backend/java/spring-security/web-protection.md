@@ -2,39 +2,34 @@
 
 ## 适用范围
 
-适用于 CSRF、CORS、Cookie、安全响应头、重定向、请求缓存和浏览器/非浏览器客户端。
+适用于 Spring Security 6.x 的 CSRF 边界、CORS 精确源控制、安全响应头与防开放重定向。
 
-## CSRF、CORS 与 Cookie
+## CSRF、CORS 与浏览器防护
 
-- 先根据凭据是否由浏览器自动携带建立 CSRF 威胁模型，不以“REST API”为由直接全局关闭。
-- 需 CSRF 防护的状态更改请求使用安全随机且与会话绑定的 token，测试正常、缺失、无效和登出路径。
-- CORS 使用精确的 origin、method、header、凭据和预检缓存策略；携带凭据时禁止宽泛 origin。
-- CORS 只是浏览器跨源读取策略，不替代认证、授权、CSRF 或服务端请求来源验证。
-- Cookie 范围最小，且 HttpOnly、Secure、SameSite、Path、Domain 和过期与客户端模式一致。
-
-## 浏览器安全
-
-- 保持框架安全响应头默认值，根据页面能力设置 CSP、frame 限制、content type 保护和传输安全。
-- 重定向、登录后回跳和请求缓存 URL 必须使用本地路径或允许列表，防止开放重定向。
-- 错误响应不返回认证失败的过度细节，也不把用户输入当作 HTML 渲染。
+- **按凭据自动携带性决定 CSRF**：使用 Session/认证 Cookie 的 Web 与 SPA 必须开启 CSRF（Spring Security 6 用 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 配 `new SpaCsrfTokenRequestHandler()`）；仅纯无状态 `Bearer` 且零 Cookie 的 `STATELESS` 链可关闭 CSRF。
+- CORS 精确声明 Origin 白名单、Method 与 Header；`allowCredentials(true)` 时严禁用 `*` 或反射任意 `Origin`。
+- 保留默认安全头（`nosniff`、`HSTS`、帧限制）并配置 `CSP`；回跳 URL 仅允许站内单 `/` 相对路径或域名白名单。
 
 ## 正确示例
 
-```text
-credentialed SPA: exact origins + CSRF token + secure session cookie + server-side authorization
+```java
+http.csrf(c -> c.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+    .cors(c -> c.configurationSource(req -> {
+        var cfg = new CorsConfiguration();
+        cfg.setAllowedOrigins(List.of("https://app.example.com"));
+        cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+        cfg.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
+        cfg.setAllowCredentials(true);
+        return cfg;
+    }));
 ```
 
 ## 反例
 
 ```java
-http.csrf(csrf -> csrf.disable()).cors(cors -> allowOrigins("*"));
+http.csrf(AbstractHttpConfigurer::disable)
+    .cors(c -> c.configurationSource(r -> new CorsConfiguration().applyPermitDefaultValues()));
 ```
 
-该反例在没有威胁模型的情况下关闭 CSRF 并宽泛允许跨源访问。
-
-## 自检清单
-
-- [ ] CSRF 是否根据凭据传递模式决定并覆盖状态更改？
-- [ ] CORS 是否精确限制 origin/method/header/credentials？
-- [ ] Cookie 与安全头是否最小化且符合客户端模式？
-- [ ] 重定向、回跳和错误渲染是否防止外部输入注入？
+该反例在 Cookie 应用上盲目关闭 CSRF 并放宽跨源策略，易遭跨站请求伪造攻击。

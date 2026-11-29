@@ -2,38 +2,28 @@
 
 ## 适用范围
 
-适用于分页、批量、N+1、索引、执行计划、锁和真实数据库方言测试。
+适用于分页、批量写入、N+1 治理、流式读取与真实方言执行计划验证。
 
-## 查询与写入
+## 分页、批量与执行计划
 
-- 列表查询有分页上限和稳定排序；深分页根据访问模式采用 keyset/cursor，不默认扫描巨大 offset。
-- count 查询与数据查询分别评估，不假设复杂联表可自动生成低成本 count。
-- 循环内 Mapper 调用需检查 N+1；使用批量、联表或分段预取时保持内存和 SQL 大小有界。
-- 批量写入按驱动和数据库能力分批，正确处理部分失败、事务、生成键和重试。
-- 索引由实际过滤、关联、排序、基数和写放大决定，不为每个字段机械建索引。
-- 高风险/慢查询使用目标数据库的执行计划和接近生产分布的数据验证，不只在空表上测速度。
-- 流式读取和游标必须在受控事务/连接生命周期内消费并及时关闭，不向上层返回失去资源所有权的懒流。
-- 性能优化必须同时验证结果正确性和隔离语义，不通过去掉租户、权限或必要锁条件获得更快查询。
-- 事务内的锁顺序、影响行数和超时必须可观测，避免长事务与死锁放大。
+- 列表查询设单页上限与确定性排序（含唯一键兜底）；深分页改用 Keyset 游标（`WHERE id < #{lastId} ORDER BY id DESC LIMIT #{size}`），避免大 `OFFSET` 扫描。
+- 复杂联表的 `COUNT` 与明细查询分离评估，不在大表无脑执行昂贵联表 `COUNT(*)`。
+- 严禁循环内逐条调 Mapper（N+1）；改用有界批次 `IN` 预取后在内存归组。
+- 批量写入使用 `MybatisBatch` 分批（`500~1000` 条）提交，并开启驱动批量重写参数（**MySQL `rewriteBatchedStatements=true` / PostgreSQL `reWriteBatchedInserts=true`**）。
+- `Cursor<T>` 流式读取必须在受控事务与 `try-with-resources` 内消费关闭，禁止向上返回裸游标。
+- 慢 SQL 与核心查询须在目标数据库及近似生产数据分布下通过 `EXPLAIN ANALYZE` 验证索引与锁范围。
 
 ## 正确示例
 
 ```sql
-SELECT id, created_at, status FROM orders
-WHERE tenant_id = ? AND id > ? ORDER BY id LIMIT ?;
+SELECT id, order_no, status FROM t_order
+WHERE tenant_id = ? AND id < ? ORDER BY id DESC LIMIT 50;
 ```
 
 ## 反例
 
 ```java
-orders.forEach(order -> order.setItems(mapper.findItems(order.id())));
+orders.forEach(o -> o.setItems(itemMapper.selectByOrderId(o.getId())));
 ```
 
-该反例对每条订单单独查询，查询次数随结果数量线性放大。
-
-## 自检清单
-
-- [ ] 分页、排序、count 和批量是否有界且稳定？
-- [ ] 是否检查循环查询、联表放大和部分失败？
-- [ ] 索引和执行计划是否基于真实方言和数据分布？
-- [ ] 慢 SQL、锁等待和影响行数是否可观测？
+该反例在循环中触发 N+1 单条查询，随列表规模线性放大数据库往返开销。

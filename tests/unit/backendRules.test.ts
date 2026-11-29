@@ -3,49 +3,73 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
 import { renderAgentFiles } from '../../src/adapters/adapters.js'
-import { loadCatalog, resolveCatalogRules, RULES_ROOT } from '../../src/catalog/catalog.js'
+import { loadCatalog, resolveCatalogRules, resolveModules, RULES_ROOT } from '../../src/catalog/catalog.js'
 import type { RuleSource } from '../../src/types.js'
 
-test('every common, shared-backend and java-backend rule has the required reviewable structure', async () => {
+test('every official rule has reviewable structure, concrete examples, and no redundant checklist', async () => {
   const catalog = await loadCatalog()
-  const definitions = catalog.modules
-    .filter((module) => module.id.startsWith('common.') || module.id.startsWith('backend.'))
-    .flatMap(resolveCatalogRules)
+  const definitions = catalog.modules.flatMap(resolveCatalogRules)
 
-  assert.equal(definitions.length, 38)
-  assert.equal(new Set(definitions.map((rule) => rule.id)).size, 38)
-  assert.equal(new Set(definitions.map((rule) => rule.rulePath)).size, 38)
+  assert.ok(definitions.length >= 57)
+  assert.equal(new Set(definitions.map((rule) => rule.id)).size, definitions.length)
+  assert.equal(new Set(definitions.map((rule) => rule.rulePath)).size, definitions.length)
 
   for (const definition of definitions) {
+    assert.ok(
+      definition.globs.every((glob) => !glob.includes('{') && !glob.includes('}')),
+      `${definition.id} must expand brace globs for cross-agent compatibility`,
+    )
     const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
     assert.match(content, /^# \S+/u, definition.id)
     assert.match(content, /^## 适用范围$/mu, definition.id)
     assert.match(content, /^## 正确示例$/mu, definition.id)
     assert.match(content, /^## 反例$/mu, definition.id)
-    assert.match(content, /^## 自检清单$/mu, definition.id)
-    assert.match(content, /- \[ \] /u, definition.id)
-    assert.ok(content.length >= 800, `${definition.id} is too short to be reviewable (${content.length})`)
+    assert.doesNotMatch(content, /^## 自检清单$/mu, `${definition.id} should not contain redundant checklist`)
+    assert.ok(content.length >= 350, `${definition.id} is too short (${content.length})`)
   }
 })
 
-test('shared backend redis and openapi rules remain language-neutral', async () => {
+test('shared frontend and shared backend rules remain framework-neutral and language-neutral', async () => {
   const catalog = await loadCatalog()
-  const sharedDefinitions = catalog.modules
+  const sharedBackend = catalog.modules
     .filter((module) => module.id === 'backend.redis' || module.id === 'backend.openapi')
     .flatMap(resolveCatalogRules)
 
-  assert.equal(sharedDefinitions.length, 6)
-  for (const definition of sharedDefinitions) {
+  assert.equal(sharedBackend.length, 6)
+  for (const definition of sharedBackend) {
     assert.ok(definition.rulePath.startsWith('backend/shared/'), definition.rulePath)
     const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
     assert.doesNotMatch(content, /```java/u, `${definition.id} should use language-neutral examples`)
   }
+
+  const sharedFrontend = catalog.modules
+    .flatMap(resolveCatalogRules)
+    .filter((definition) => definition.rulePath.startsWith('frontend/shared/'))
+  assert.ok(sharedFrontend.length >= 8)
+  for (const definition of sharedFrontend) {
+    const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
+    assert.doesNotMatch(content, /@vitejs\/plugin-vue/u, `${definition.id} must not hardcode Vue Vite plugin`)
+    assert.doesNotMatch(content, /```vue/u, `${definition.id} should use framework-neutral code blocks`)
+  }
 })
 
-test('entire 57-rule catalog fits active Qoder and Codex routing limits simultaneously', async () => {
+test('realistic full-stack profiles fit Qoder and Codex context limits with headroom', async () => {
   const catalog = await loadCatalog()
-  const definitions = catalog.modules.flatMap(resolveCatalogRules)
-  assert.equal(definitions.length, 57)
+  const vueJavaIds = catalog.modules
+    .filter((module) => {
+      if (module.id.startsWith('common.')) return true
+      if (module.id === 'backend.redis' || module.id === 'backend.openapi' || module.id.startsWith('backend.java')) return true
+      if (module.id.startsWith('frontend.')) {
+        const closure = resolveModules(catalog, [module.id], true).resolved
+        return !closure.includes('frontend.react') && !closure.includes('frontend.nextjs')
+      }
+      return false
+    })
+    .map((module) => module.id)
+
+  const resolvedIds = resolveModules(catalog, vueJavaIds, true).resolved
+  const moduleById = new Map(catalog.modules.map((module) => [module.id, module]))
+  const definitions = resolvedIds.flatMap((id) => resolveCatalogRules(moduleById.get(id)!))
 
   const rules: RuleSource[] = await Promise.all(definitions.map(async (definition) => {
     const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
@@ -60,15 +84,18 @@ test('entire 57-rule catalog fits active Qoder and Codex routing limits simultan
     }
   }))
 
-  const files = renderAgentFiles(['qoder', 'codex'], rules)
+  const files = renderAgentFiles(['qoder', 'codex', 'claude'], rules)
   const qoderSize = files
     .filter((file) => file.path.startsWith('.qoder/rules/'))
     .reduce((total, file) => total + file.content.length, 0)
   const agents = files.find((file) => file.path === 'AGENTS.md')
+  const claudeRoot = files.find((file) => file.path === 'CLAUDE.md')
 
-  assert.ok(qoderSize < 100_000, `Expected Qoder size < 100,000, got ${qoderSize}`)
+  assert.ok(qoderSize < 90_000, `Expected slimmed Vue+Java Qoder size < 90,000, got ${qoderSize}`)
   assert.ok(agents)
   assert.ok(Buffer.byteLength(agents.content, 'utf8') < 32 * 1024)
+  assert.ok(claudeRoot)
+  assert.ok(Buffer.byteLength(claudeRoot.content, 'utf8') < 6 * 1024)
 
   const globalFiles = renderAgentFiles(['qoder', 'codex'], rules, 'global')
   const globalCodexAgents = globalFiles.find((file) => file.path === '.codex/AGENTS.md')

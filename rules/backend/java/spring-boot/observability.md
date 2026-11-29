@@ -2,40 +2,27 @@
 
 ## 适用范围
 
-适用于结构化日志、指标、分布式追踪、健康检查、SLO 和告警。可观测数据也是生产数据，必须受脱敏、保留期和访问控制约束。
+适用于结构化日志、Micrometer 指标、分布式追踪传播与健康探针隔离。
 
-## 日志、指标与追踪
+## 日志、指标与探针
 
-- 日志记录事件、结果、稳定错误码、request/trace ID 和必要业务标识，使用结构化字段而非拼接文本。
-- 禁止记录密码、token、Cookie、私钥、完整请求/响应体和未脱敏个人数据。
-- 同一失败只由负责决策的边界记录一次；预期业务拒绝不作为堆栈级系统故障。
-- 指标标签使用低基数维度，禁止将用户 ID、订单 ID、完整 URL 或异常消息作为标签。
-- 对关键用例观测请求量、延迟、错误和饱和；业务指标必须有清晰口径和所有者。
-- 追踪上下文跨 HTTP、消息和异步边界传播，span 在成功、失败和取消分支都正确结束。
-
-## 健康与告警
-
-- liveness 只表示进程是否需要重启，readiness 表示是否可接收流量；不得因非必需下游短暂故障制造重启风暴。
-- 健康端点只暴露必要状态，不泄露主机、账号、配置和堆栈。
-- 告警对应可操作的 SLO/用户影响并链接处理手册，不以单次日志或无所有者阈值制造噪声。
+- 输出含 `traceId`、事件名与错误码的结构化日志，严禁记录密码、Token、Cookie、私钥或未脱敏隐私；预期业务拒绝用 `INFO`/`WARN` 且不打冗余堆栈。
+- **Micrometer 指标标签必须严格保持低基数**（渠道、状态枚举、路由模板），**严禁将 `userId`、`orderId`、原始 URL 或异常文本作为 Tag**，防止时间序列爆炸耗尽内存。
+- 跨 HTTP、MQ 与异步线程显式传播 Observation/Trace 上下文并确保 Span 闭合。
+- 隔离 `liveness` 与 `readiness`：**严禁将外部下游或瞬时数据库抖动接入 `liveness`**，防止触发集群级联重启风暴；公开健康端点隐藏内部拓扑细节。
 
 ## 正确示例
 
-```text
-event=order.create outcome=rejected code=ORDER_STATE_CONFLICT trace_id=... duration_ms=12
+```java
+log.atInfo().addKeyValue("event", "order.created").addKeyValue("channel", ch.name()).log("ok");
+meterRegistry.counter("orders.created", "channel", ch.name(), "result", "ok").increment();
 ```
 
 ## 反例
 
-```text
-ERROR request failed body={"password":"..."} url=/users/928374/orders/...
+```java
+log.error("Failed body={}", rawJsonWithPassword);
+meterRegistry.counter("http.err", "userId", userId, "url", req.getRequestURI()).increment();
 ```
 
-该反例泄露凭据和高基数标识，也缺少稳定错误分类。
-
-## 自检清单
-
-- [ ] 日志是否结构化、单点记录且完整脱敏？
-- [ ] 指标标签是否低基数且有明确口径？
-- [ ] 追踪上下文是否跨边界传播并正确结束？
-- [ ] 健康检查和告警是否可操作且不泄露内部信息？
+该反例泄露敏感凭据，并用无界高基数标签打爆监控系统内存。

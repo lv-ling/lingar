@@ -2,36 +2,31 @@
 
 ## 适用范围
 
-适用于角色/权限、方法级授权、对象所有权、租户隔离、批量操作和越权防护。
+适用于细粒度权限、`@PreAuthorize`、对象归属校验、租户隔离、批量鉴权与 `403`/`404` 语义。
 
-## 决策与数据范围
+## 动作鉴权、对象归属与租户隔离
 
-- 权限按业务能力命名并遵循最小权限，不用无界 `ADMIN` 角色替代可审计的具体能力。
-- 端点级规则只能证明访问某类 API；对象所有权、租户范围和状态约束在 Service/领域边界校验。
-- 授权必须使用服务端加载的对象与受信身份上下文，不信任 body/query/header 中的 ownerId、tenantId 或 role。
-- 查询在数据访问边界应携带租户/权限范围，不先加载其他租户数据再在内存过滤。
-- 批量操作对每个目标或可证明的集合范围授权，不因第一个目标有权就授权整批。
-- 授权与写入之间存在竞争时，使用事务条件、版本或数据库约束防止 TOCTOU。
-- 客户端隐藏按钮只改善体验，不是授权控制。
+- 权限按最小业务能力命名（如 `order:cancel`），避免用粗粒度 `ROLE_ADMIN` 替代具体高危权限。
+- `@PreAuthorize` 仅校验动作权限；**对象归属与租户隔离必须在 Service 与 SQL 条件中强制执行**，从受信认证上下文取 `tenantId`/`userId` 拼入 `WHERE`，严禁信任请求体中的 `tenantId` 或全表查出后内存过滤。
+- 批量写操作必须验证全部目标记录均属当前租户与授权范围（校验 `affectedRows == ids.size()` 不符回滚）。
+- **统一 `403` 与 `404` 边界**：缺少角色或动作权限返回 `403 Forbidden`；具备动作权限但访问跨租户或他人私有资源时，按接口防探测策略在带租户查询未命中后返回 `404 Not Found` 隐藏资源存在性。
 
 ## 正确示例
 
 ```java
-@PreAuthorize("hasAuthority('order:cancel')")
-public void cancel(OrderId id) { orders.cancelOwnedBy(id, currentTenant(), currentUser()); }
+@PreAuthorize("hasAuthority('order:cancel')") // 缺动作权限 -> 403
+@Transactional(rollbackFor = Exception.class)
+public void cancel(Long orderId, AuthenticatedActor actor) {
+    if (orderMapper.cancelByOwner(actor.tenantId(), actor.userId(), orderId) == 0) {
+        throw new ResourceNotFoundException("ORDER_NOT_FOUND"); // 跨租户/非本人 -> 404 隐藏存在性
+    }
+}
 ```
 
 ## 反例
 
 ```java
-if (request.tenantId().equals(order.tenantId())) mapper.delete(order.id());
+if (request.tenantId().equals(order.getTenantId())) orderMapper.deleteById(order.getId());
 ```
 
-该反例信任请求提供的租户身份，攻击者可伪造它访问其他租户数据。
-
-## 自检清单
-
-- [ ] 权限是否最小化、业务化且可审计？
-- [ ] 端点、方法、对象和租户授权是否全部覆盖？
-- [ ] 身份与范围是否只来自受信服务端上下文？
-- [ ] 批量和并发写入是否防止越权与 TOCTOU？
+该反例采信客户端传入的 `tenantId` 判断归属，攻击者伪造参数即可跨租户越权删除。

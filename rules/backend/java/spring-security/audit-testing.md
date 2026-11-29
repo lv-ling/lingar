@@ -2,39 +2,34 @@
 
 ## 适用范围
 
-适用于认证/授权审计、敏感数据脱敏、异常检测、渗透性测试和安全回归门禁。
+适用于安全事件审计、凭据脱敏与认证/越权/跨租户自动化回归测试。
 
-## 审计与告警
+## 审计脱敏与安全测试矩阵
 
-- 记录登录成功/失败、凭据变更、MFA、会话撤销、权限变更、拒绝决策和高风险管理操作。
-- 审计事件包含时间、事件类型、结果、受控主体/资源标识、请求 ID 和来源，不包含密码、token、Cookie、完整个人数据和请求体。
-- 审计数据防篡改、访问受控且有保留/删除期，审计写入失败对高风险操作有明确策略。
-- 告警基于可操作行为和基线，如暴力尝试、凭据重用、大量拒绝或异常管理操作，且链接处置手册。
-
-## 测试矩阵
-
-- 每个受保护用例至少覆盖匿名、正确权限、缺失权限、错误租户/所有者和资源不存在。
-- 验证拒绝时无业务副作用，且不通过 403/404 差异泄露未授权资源存在性。
-- 测试 session fixation、token 过期/签名/受众/撤销、CSRF、CORS、开放重定向和安全响应头。
-- 安全配置变更必须经专项评审与自动化回归，不仅以“能登录”作为验收。
+- 登录成败、改密/MFA、令牌吊销、权限变更、越权拒绝与高危管理操作必须输出结构化审计事件（含时间、操作人、租户、目标资源、IP 与 `traceId`），**严禁记录密码、Token、Session ID 或 Cookie 原文**。
+- 受保护写接口的自动化测试至少覆盖四类场景：未认证返回 `401`、缺少角色/动作权限返回 `403`、具备动作权限但跨租户/非本人私有资源按防探测策略返回 `404`（且数据库零副作用）、合法请求成功。
+- 自定义鉴权、JWT 或 Cookie 策略变更须补充过期/篡改签名/错误 `aud`、缺失 CSRF 与非法 `Origin` 的负向用例。
 
 ## 正确示例
 
-```text
-actor_hash=... action=order.cancel resource_hash=... outcome=denied reason=WRONG_TENANT trace_id=...
+```java
+@Test
+void enforces403ForMissingAuthorityAnd404ForCrossTenant() throws Exception {
+    mvc.perform(post("/api/v1/orders/9001/cancel")
+            .with(jwt().authorities(new SimpleGrantedAuthority("order:read"))))
+        .andExpect(status().isForbidden()); // 缺动作权限 -> 403
+
+    mvc.perform(post("/api/v1/orders/9001/cancel")
+            .with(jwt().jwt(j -> j.claim("tenant_id", "t_other"))
+                .authorities(new SimpleGrantedAuthority("order:cancel"))))
+        .andExpect(status().isNotFound());  // 跨租户隐藏存在性 -> 404
+}
 ```
 
 ## 反例
 
-```text
-login failed username=alice@example.com password=Secret123 token=eyJ...
+```java
+log.warn("Login failed user={} password={} token={}", user, rawPwd, rawToken);
 ```
 
-该反例将账号、密码和 token 写入日志，构成严重凭据泄露。
-
-## 自检清单
-
-- [ ] 高风险认证、授权和配置变更是否完整审计？
-- [ ] 审计数据是否脱敏、防篡改、限权和有保留期？
-- [ ] 匿名、缺权、错租户和拒绝无副作用是否被测试？
-- [ ] token/session/CSRF/CORS/安全头是否有负向测试？
+该反例把明文口令与令牌直接打印进日志，造成严重凭据二次泄露。

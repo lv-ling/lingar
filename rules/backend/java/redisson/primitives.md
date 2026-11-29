@@ -2,37 +2,34 @@
 
 ## 适用范围
 
-适用于锁、信号量、限流器、门闩、原子值、条件更新和队列等 Redisson 分布式原语的选型。
+适用于 Redisson 原子类、`RRateLimiter`、`RPermitExpirableSemaphore` 与队列原语选型。
 
-## 语义优先
+## 按最小语义选型
 
-- 只需“不存在时设置”、比较交换或计数时优先原子操作，不用分布式锁包裹简单单 key 更新。
-- 信号量用于限制全局并发资源，许可必须有超时、所有权、到期/恢复和重复释放保护。
-- 限流器必须明确全局还是每客户端、限流维度、突发容量、冷启动和超限响应；不把客户端限流当成服务端全局保护。
-- 门闩/倒计时只用于可恢复的协调，必须有超时、参与者丢失和重新初始化策略。
-- 可过期许可、所有权标识和业务任务一一对应，释放时校验标识，不得仅凭许可数量认定当前实例拥有它。
-- 需要精确一次业务效果时，协调原语仍必须与幂等键、数据库唯一性或状态机结合，不宣称单独原语提供 exactly-once。
-- 队列/延迟任务需明确投递、重复、确认、死信和容量语义；不因 API 便利就替代可持久消息系统。
-- 所有原语的 key、TTL、参与者和失败结果必须可观测，并有故障后清理方式。
-- 依赖 Redis keyspace notification 或 pub/sub 的唤醒机制必须考虑消息丢失和断线重连，不将通知当作可持久事件记录。
+- 单 Key 计数或 CAS 优先用 `RAtomicLong` 或 `RBucket.setIfAbsent`，禁用分布式锁包裹单值原子操作。
+- 全局并发配额控制必须用带租约过期的 `RPermitExpirableSemaphore`（禁用宕机泄漏许可的裸 `RSemaphore`），保存 `permitId` 并在 `finally` 调 `tryRelease(permitId)`。
+- 限流用 `RRateLimiter`，明确 `RateType.OVERALL`（全局）与 `PER_CLIENT`（单实例）语义。
+- `RDelayedQueue`/`RBlockingQueue` 严禁替代要求持久化确认与死信重投的消息队列或数据库 Outbox。
 
 ## 正确示例
 
-```text
-single-key compare-and-set -> atomic primitive; global concurrency quota -> expirable semaphore
+```java
+RRateLimiter limiter = redisson.getRateLimiter("limiter:sms:" + tenantId);
+limiter.trySetRate(RateType.OVERALL, 200, 1, RateIntervalUnit.SECONDS);
+if (!limiter.tryAcquire()) throw new RateLimitExceededException("LIMITED");
+
+RPermitExpirableSemaphore sem = redisson.getPermitExpirableSemaphore("sem:export");
+sem.trySetPermits(10);
+String permitId = sem.tryAcquire(200, 30_000, TimeUnit.MILLISECONDS);
+if (permitId == null) throw new ResourceBusyException("FULL");
+try { runExport(); } finally { sem.tryRelease(permitId); }
 ```
 
 ## 反例
 
-```text
-acquire lock -> increment one counter -> release lock
+```java
+lock.lock();
+try { redisson.getAtomicLong("visits").incrementAndGet(); } finally { lock.unlock(); }
 ```
 
-该反例用高成本分布式锁替代单 key 原子计数，增加故障面且降低吞吐。
-
-## 自检清单
-
-- [ ] 是否选择能直接表达业务语义的最简原语？
-- [ ] 许可、限额、超时和到期/恢复是否明确？
-- [ ] 参与者丢失、重复释放和重启是否安全？
-- [ ] 是否避免用 Redisson 队列替代不同可靠性契约的消息系统？
+该反例为单 Key 原子自增额外套分布式锁，徒增网络往返并降低吞吐。

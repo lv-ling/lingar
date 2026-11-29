@@ -2,35 +2,32 @@
 
 ## 适用范围
 
-适用于 BaseMapper/IService、通用 CRUD、Wrapper、实体和自定义 Mapper 边界。MyBatis 基础规则同时适用。
+适用于 `BaseMapper`/`IService`、`LambdaQueryWrapper` 与自定义 Mapper 协作边界；MyBatis 基础规则同时适用。
 
-## CRUD 与建模
+## CRUD 与 Wrapper 边界
 
-- 简单、无特殊业务语义的 CRUD 可复用 BaseMapper/Service，复杂查询、锁和关键写入使用具名 Mapper 方法。
-- 通用 Service API 不得穿过应用边界直接暴露给 Controller，也不允许客户端传入 Wrapper。
-- 实体反映持久化需求，不直接作为 API DTO；查询只 select 用例需要的列。
-- 优先 Lambda Wrapper 避免字符串列名；条件构造集中在数据访问边界并测试空值语义。
-- 不得把数据库字段名、Wrapper 或 MyBatis-Plus 页对象泄露到领域与外部契约。
-- 只有经审查的简单 SQL 才用 Wrapper；复杂联表、窗口函数和方言优化保留明确 SQL。
+- `BaseMapper`/`IService` 仅用于单表简单读写；复杂关联、聚合、锁与关键状态流转使用具名 Mapper 方法与显式 SQL。
+- 严禁 Controller 直接暴露 `IService`，严禁接口入参接收 `Wrapper`/`Page` 或直接返回持久化 `Entity`。
+- 单表条件优先用类型安全的 `LambdaQueryWrapper` 并通过 `.select(...)` 指定必要列，禁止硬编码字符串列名。
+- 核心过滤键（主键、单号、租户 ID）禁止放入 `.eq(cond, ...)` 的可跳过分支。
 
 ## 正确示例
 
 ```java
-lambdaQuery().select(OrderEntity::getId, OrderEntity::getStatus)
-    .eq(OrderEntity::getTenantId, tenantId).list();
+return orderMapper.selectList(
+    Wrappers.<OrderEntity>lambdaQuery()
+        .select(OrderEntity::getId, OrderEntity::getStatus)
+        .eq(OrderEntity::getTenantId, Objects.requireNonNull(tenantId))
+        .eq(status != null, OrderEntity::getStatus, status)
+        .last("LIMIT 100")
+).stream().map(OrderBriefDto::from).toList();
 ```
 
 ## 反例
 
 ```java
-@PostMapping("/search") List<OrderEntity> search(@RequestBody QueryWrapper<OrderEntity> wrapper) { ... }
+@PostMapping("/search")
+public List<OrderEntity> search(@RequestBody QueryWrapper<OrderEntity> wrapper) { ... }
 ```
 
-该反例暴露持久化实体和查询构造器，使外部输入可控制数据库查询结构。
-
-## 自检清单
-
-- [ ] 通用 CRUD 是否被限制在无特殊业务语义的场景？
-- [ ] Entity、Wrapper 和页对象是否没有泄露到 API/领域？
-- [ ] 查询是否选择必要列且使用类型安全条件？
-- [ ] 复杂 SQL 是否保留为具名、可调优的 Mapper 契约？
+该反例将数据库 `Entity` 与 `QueryWrapper` 暴露给外部调用方，导致任意列探测与全表查询风险。

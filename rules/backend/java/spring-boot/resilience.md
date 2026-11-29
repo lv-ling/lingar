@@ -2,26 +2,30 @@
 
 ## 适用范围
 
-适用于外部调用、超时、重试、熔断、隔离、降级、容量和优雅停机。所有数值根据 SLO、下游容量和压测确定，不硬编码“通用”阈值。
+适用于出站超时层级、单层有界重试、熔断舱壁隔离与优雅停机。
 
-## 故障约束
+## 超时、重试与优雅停机
 
-- 每个网络、数据库、队列和阻塞调用必须有有限连接/响应超时，并与上游总 deadline 保持层级关系。
-- 只对可安全重放的瞬时故障做有界重试，使用退避与抖动并遵守服务端节流信号。
-- 重试只由一个边界拥有，防止 SDK、客户端和业务层同时重试形成放大。
-- 熔断用于快速拒绝已知不健康依赖，隔离/有界队列用于防止单一依赖耗尽全局资源。
-- 降级必须对业务可接受、可观测且标识数据新鲜度，不伪造成功或放宽权限。
-
-## 生命周期
-
-- 连接池、线程池、队列、请求体和批量操作都必须有容量上限和超限策略。
-- 优雅停机先停止接收新工作，在有限时间内结束或转移在途任务，再关闭资源。
-- 重启、部署和实例丢失不得导致重复扣款、任务永久丢失或无法恢复的半成品状态。
+- 所有网络、数据库与队列调用必须配置有限连接与读取超时，满足 `上游总 Deadline > 单次超时 × 最大尝试次数`。
+- 仅对幂等或带幂等键的瞬时故障执行有界重试（配退避与抖动）；**整条链路只由单一层负责重试**，严禁网关、客户端与业务层叠加重试放大雪崩。
+- 易抖动下游配置舱壁隔离与熔断快速失败；降级必须显式标识兜底语义，不得伪造写入成功。
+- 限制请求体、连接池与批量上限；开启优雅停机（`server.shutdown=graceful`）排空在途请求后再关闭资源。
 
 ## 正确示例
 
-```text
-request deadline > client timeout > each retry timeout; retries are bounded and observable
+```java
+@Bean
+RestClient payClient(RestClient.Builder builder, PaymentClientProperties p) {
+    var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
+    var factory = new JdkClientHttpRequestFactory(http);
+    factory.setReadTimeout(p.readTimeout());
+    return builder.baseUrl(p.baseUrl().toString()).requestFactory(factory).build();
+}
+```
+
+```yaml
+server: { shutdown: graceful }
+spring: { lifecycle: { timeout-per-shutdown-phase: 25s } }
 ```
 
 ## 反例
@@ -30,11 +34,4 @@ request deadline > client timeout > each retry timeout; retries are bounded and 
 while (true) { try { return client.call(); } catch (Exception ignored) {} }
 ```
 
-该反例无限重试且无超时、退避、取消和错误分类，会放大下游故障。
-
-## 自检清单
-
-- [ ] 超时与 deadline 是否有限且层级正确？
-- [ ] 重试是否只有一层、可安全重放且有总上限？
-- [ ] 隔离、熔断和降级是否保留业务与安全语义？
-- [ ] 资源饱和、重启和停机是否有可测试策略？
+该反例无超时、无重试上限且吞异常死循环，下游抖动即引发全站线程耗尽。

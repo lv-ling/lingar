@@ -117,6 +117,13 @@ test('domain root prefixes official frontend and backend module globs while keep
   const javaLang = rules.find((rule) => rule.id === 'backend.java.language')!
 
   assert.deepEqual(commonSecurity.globs, ['**/*'])
-  assert.deepEqual(tsRule.globs, ['apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.vue'])
-  assert.deepEqual(javaLang.globs, ['services/order/**/src/main/java/**/*.java', 'services/order/**/src/test/java/**/*.java'])
+  assert.deepEqual(tsRule.globs, [
+    'apps/web/**/*.ts',
+    'apps/web/**/*.tsx',
+    'apps/web/**/*.mts',
+    'apps/web/**/*.cts',
+    'apps/web/**/*.vue',
+    'apps/web/**/tsconfig*.json',
+  ])
+  assert.deepEqual(javaLang.globs, ['services/order/**/src/main/java/**/*.java'])
 })

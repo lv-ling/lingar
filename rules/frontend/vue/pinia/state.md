@@ -2,33 +2,19 @@
 
 ## 适用范围
 
-适用于 Pinia store 的状态边界、所有权划分、getter、异步 action、受控持久化与测试。Pinia 用于跨组件共享且具有业务生命周期的客户端状态，不是所有数据的默认容器。
+适用于 Pinia store 的共享状态边界、Setup Store 建模、显式 `reset()` 重置、异步 action 竞态控制与受控持久化。
 
-## 何时放入 Store
+## 状态边界与 Setup Store 重置规范
 
-- 仅单组件或父子局部使用的交互状态留在组件或局部 composable；确需跨路由保留或多处协同的客户端状态才进入 store。
-- 可分享、可刷新的筛选、分页和排序以路由 URL 为权威源，不在 store 中维护易失步的双份状态。
-- 服务端列表缓存、失效与轮询优先评估专用请求/缓存层，避免把全部接口响应永久堆积在全局 store。
-- 禁止将 DOM 节点、组件实例、Router、`AxiosResponse` 或不可序列化实例放入 state。
+- 仅跨组件或跨路由协同且具业务生命周期的客户端状态进入 Pinia；单组件局部交互态留在组件内，需通过链接分享或刷新保留的筛选/分页以路由 URL 为权威源；禁止将 DOM 节点、组件实例、Router 或 `AxiosResponse` 存入 state。
+- 按业务领域拆分 store，保持唯一稳定 store ID 与单向无环依赖，禁止 store 反向导入页面组件或直接触发弹窗/路由跳转；组件解构 state 与 getter 必须使用 `storeToRefs`，对外优先暴露 `readonly` 状态引用与语义化 action，getter 保持无副作用纯派生计算。
+- **Setup Store 必须显式实现 `reset()`**：**采用函数式 Setup Store（`defineStore('id', () => ...)`）时，Pinia 内置不提供默认 `$reset()`，直接调用 `store.$reset()` 会在运行期抛出异常**；必须显式定义并导出 `reset()` 方法（或通过统一插件实现），在登出、切换账号或切换租户时中止在途请求并彻底清空敏感状态。
 
-## Store 组织、State 与 Getters
+## 异步 Action、持久化与 SSR
 
-- 按业务领域和状态所有权拆分 store，保持唯一稳定 store ID；store 间依赖单向无环，且禁止 store 反向导入页面组件或直接触发路由跳转/弹窗。
-- state 必须类型稳定并具备确定初始值；大型实体集合优先使用 `byId` + 有序 ID 列表规范化建模。
-- 组件解构状态与 getter 必须使用 `storeToRefs`；对外优先暴露只读引用与明确业务语义的 action，防止调用方随意篡改内部集合。
-- getter 必须是无副作用的纯派生计算，不发请求、不写存储、不改其他状态；命名表达名词/布尔结果（如 `activeUsers`、`canSubmit`）。
-- 登出、切换账号或切换租户时必须提供明确的重置路径（`$reset` 或显式清理函数），彻底清除跨身份残留数据。
-
-## 异步 Actions 与持久化
-
-- action 封装状态转换与并发一致性，底层 HTTP 协议细节委托给 API 服务层；显式管理 `idle | loading | ready | error` 状态并在异常时回滚半完成变更。
-- 同一资源的并发触发须明确采用取消（`AbortController`）、合并或忽略旧响应策略，防止慢请求覆盖新状态；action 返回结果或抛出规范化错误，不静默吞错。
-- 默认不持久化 store。确需跨刷新保留非敏感偏好或草稿时，只持久化最小字段集，带版本号并在恢复时按 `unknown` 校验 schema，禁止直接持久化完整 `$state` 或长期认证秘密（凭证要求见 `frontend.storage`）。
-- 当项目启用 SSR/同构渲染时，必须做到每请求独立创建 Pinia 实例、组件外显式传入 `pinia` 实例并对注水状态做安全转义；纯客户端 SPA 无需额外包裹 SSR 上下文。
-
-## 测试
-
-- 每个测试创建独立 Pinia 实例，覆盖初始态、getter 派生、异步成功/失败/取消竞态、身份切换重置及损坏持久化恢复。
+- action 封装状态转换与并发一致性（底层传输委托 API 服务层），使用 `AbortController` 或请求序号防止慢响应覆盖新状态；取消分支静默收尾，真实异常回滚半完成修改并向上抛出归一化错误。
+- 默认不持久化 store；确需跨刷新保留非敏感偏好时仅挑选最小字段集、附带版本号并在恢复时按 `unknown` 校验 schema，严禁直接序列化完整 `$state` 或长期认证秘密（遵循 `frontend.storage`）。
+- 启用 SSR/同构渲染时每请求独立创建 `createPinia()` 实例，防止跨请求状态泄漏；单元测试每个用例挂载独立 Pinia 实例。
 
 ## 正确示例
 
@@ -48,7 +34,8 @@ export const useUserStore = defineStore('user', () => {
       usersById.value = { ...usersById.value, [user.id]: user }
       status.value = 'ready'
     } catch (error) {
-      if (!controller.signal.aborted) status.value = 'error'
+      if (controller.signal.aborted) return
+      status.value = 'error'
       throw error
     }
   }
@@ -66,23 +53,13 @@ export const useUserStore = defineStore('user', () => {
 ## 反例
 
 ```ts
-export const useAppStore = defineStore('app', {
-  state: () => ({ data: {}, refreshToken: localStorage.getItem('refresh_token') }),
-  actions: {
-    async load(url: string) {
-      this.data = await axios.get(url)
-      localStorage.setItem('app', JSON.stringify(this.$state))
-    },
-  },
+export const useSessionStore = defineStore('session', () => {
+  const profile = ref<any>(null)
+  const refreshToken = ref(localStorage.getItem('refresh_token'))
+  return { profile, refreshToken }
 })
+
+// 登出时直接调用 useSessionStore().$reset() —— Setup Store 未实现重置函数将直接抛运行期异常
 ```
 
-该反例将长期刷新凭证与完整 `$state` 落入 `localStorage`，并把原始 `AxiosResponse` 塞进无类型全局状态。
-
-## 自检清单
-
-- [ ] 该状态是否确需跨组件共享，而非局部组件状态或 URL 查询状态？
-- [ ] store 拆分是否单向无环，且未直接耦合视图弹窗或路由实例？
-- [ ] getter 是否保持纯计算，异步 action 是否处理了并发取消、失败回滚与身份重置？
-- [ ] 持久化是否最小化、带版本校验且排除了敏感凭证？
-- [ ] 若项目启用 SSR，是否保证了每请求独立 Pinia 实例？
+该反例在 store 与 `localStorage` 中暴露长期凭证、使用 `any` 放弃建模，且依赖 Setup Store 不存在的内置 `$reset()` 导致登出崩溃。

@@ -2,34 +2,25 @@
 
 ## 适用范围
 
-适用于 Vue 应用的首屏加载、组件更新、响应式开销、大型列表、依赖体积和性能回归。
+适用于 Vue 应用的按需代码分包、响应式代理深度控制、稳定 props 传递与大数据列表渲染性能治理。
 
-## 测量原则
+## 度量先行与按需加载
 
-- 先使用真实生产构建、目标设备、浏览器性能工具和 Vue DevTools 定位瓶颈，再实施优化。
-- 性能变更必须记录指标、数据规模和前后结果，不得凭感觉增加缓存或复杂抽象。
-- 页面加载和运行时更新分别设定预算，不能用单一 bundle 大小代替用户体验。
+- 优化前须基于生产构建、浏览器 Performance 面板与 Vue DevTools 定位真实瓶颈并对比前后指标，不在无性能问题的路径盲目堆叠脆弱缓存。
+- 非首屏路由页与重型交互模块（富文本、图表、代码编辑器、复杂弹窗）通过路由懒加载或 `defineAsyncComponent` 按需拆包，同时避免在首屏关键路径串联多层动态导入瀑布。
 
-## 加载性能
+## 响应式开销与列表渲染控制
 
-- 路由页面和非首屏重型组件按需加载；首屏关键内容不能被无意义的多层动态导入阻塞。
-- 新增大型依赖前评估压缩体积、tree-shaking、初始化成本和已有能力是否重复。
-- 静态营销和内容页面对首屏敏感时应评估 SSR、SSG 或服务端输出，不默认所有页面都必须是纯客户端 SPA。
-- 图片、字体和图标按实际显示尺寸、格式和优先级加载。
-
-## 更新性能
-
-- 传给子组件的 props 应保持稳定，避免父组件每次渲染创建无意义的新对象和回调包装。
-- 大型列表使用分页、窗口化或虚拟化，不得一次渲染不可控数量 DOM。
-- 大型不可变结构使用浅响应式或普通数据，禁止深度 watch 和无意义深层代理。
-- 高频输入、滚动、resize 和图表更新应根据交互语义节流、去抖或合并。
-- 不得为了微小收益牺牲正确性和可读性；框架已有优化足够时不手写脆弱缓存。
+- 大体积只读列表、GeoJSON 或复杂快照数据优先采用 `shallowRef` / `shallowReactive`，避免深层响应式追踪与全树 `deep` watch 开销。
+- 传给高频或重型子组件的 props 保持引用稳定，避免在 `v-for` 模板内联每次渲染新建对象或匿名函数导致子组件无谓重渲染；确有实测瓶颈的热点行可配合 `v-memo` 收敛更新条件。
+- 超长列表采用服务端分页、客户端分片或虚拟滚动，严禁一次性挂载失控数量的 DOM 节点；滚动、拖拽与 `resize` 高频事件按交互语义做节流或 `requestAnimationFrame` 合并。
 
 ## 正确示例
 
 ```ts
-const visibleRows = computed(() =>
-  props.rows.slice(pageStart.value, pageStart.value + pageSize.value),
+const allRecords = shallowRef<readonly AuditRecord[]>([])
+const visibleRecords = computed(() =>
+  allRecords.value.slice(pageStart.value, pageStart.value + pageSize.value),
 )
 ```
 
@@ -37,18 +28,10 @@ const visibleRows = computed(() =>
 
 ```vue
 <ExpensiveRow
-  v-for="(row, index) in allRows"
+  v-for="(row, index) in tenThousandRows"
   :key="index"
   :options="{ editable: true }"
 />
 ```
 
-该反例一次渲染全部数据、使用不稳定 key，并为每个子组件重复创建配置对象。
-
-## 自检清单
-
-- [ ] 优化是否基于真实构建、设备和指标？
-- [ ] 路由、重型组件和依赖是否按合理边界加载？
-- [ ] props 引用、响应式深度和 watcher 范围是否稳定？
-- [ ] 大型列表和高频事件是否有规模控制？
-- [ ] 是否存在可执行的性能预算和回归验证？
+该反例一次性挂载海量节点、使用不稳定索引 `key`，并在每次重渲染时为每行新建内联对象破坏子组件更新跳过。

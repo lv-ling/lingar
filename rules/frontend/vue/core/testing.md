@@ -2,57 +2,36 @@
 
 ## 适用范围
 
-适用于 Vue 页面、组件、组合函数和关键用户流程的单元、组件、集成与端到端测试。本规则不强制新增固定测试目录；测试文件位置和 `.test`/`.spec` 后缀沿用项目现有规范。
+适用于 Vue 组件、组合函数与关键用户流程的自动化测试；测试目录、文件后缀与组件测试运行器（如 `vitest` 搭配项目已安装的 `@vue/test-utils` 或 `@testing-library/vue`）优先沿用仓库既有配置，禁止未检查依赖即假定安装了特定测试封装库。
 
-## 测试边界
+## 面向公开契约断言
 
-- 测试公开行为：输入、用户操作、可见结果、发出事件和外部协作，不绑定内部 ref 名称和 Vue 私有 DOM。
-- 纯函数和状态转换使用单元测试；组件交互使用组件测试；跨路由关键流程使用端到端测试。
-- 不得用端到端测试覆盖所有边界，也不得用大量内部单元测试替代真实用户流程。
-- 修复缺陷必须增加能够复现失败并阻止回归的最小测试。
+- 沿用项目已安装的测试工具（`@vue/test-utils` 的 `mount` 或 `@testing-library/vue` 的 `render`）测试公开行为：输入 props/slots、用户交互、可感知的文本/角色/无障碍状态及发出的 emits，禁止耦合组件私有内部 `ref` 名称或 `wrapper.vm` 未暴露字段。
+- 纯计算与转换用轻量单测覆盖；组件交互（含 `loading`、`empty`、`error`、防重复提交）用组件测试验证；跨路由鉴权与核心提交链路用精简端到端测试兜底，缺陷修复须补齐最小防回归用例。
+- 含生命周期或 `onScopeDispose` 的 composable 在 `effectScope()` 或最小宿主组件中运行，验证响应式输入变化、异步取消与副作用销毁；禁止 mock Vue 核心响应式原语。
 
-## 组件与组合函数
+## 用例隔离与异步确定性
 
-- 组件测试通过用户可访问的文本、角色、标签和状态查询元素，避免依赖脆弱 class 和 DOM 层级。
-- props、slots、emits、loading、empty、error、disabled 和重复操作必须按组件契约覆盖。
-- composable 测试覆盖响应式输入、状态变化、副作用清理、取消、竞态和失败；涉及生命周期时必须在有效组件 scope 中运行。
-- 不应 mock Vue 核心响应式行为；网络、时间、存储和路由等外部边界使用语义一致的替身。
-
-## 异步与稳定性
-
-- 异步测试必须等待用户可观察结果，不使用任意 sleep 掩盖竞态。
-- 时间、随机数、时区、locale 和网络响应必须可控，测试不得依赖执行机器环境。
-- 每个用例创建独立 router、Pinia 和插件实例，禁止测试间共享可变全局状态。
-- 测试结束必须恢复 fake timers、事件监听、mock 和 DOM，失败用例也不能污染后续测试。
-
-## 快照与端到端
-
-- 快照只用于稳定且人工可审查的小型输出，禁止为大型组件树堆积无人审查的快照。
-- 端到端测试覆盖登录后入口、加载失败、权限不足、提交成功/失败、刷新和前进后退等关键流程。
-- 选择器优先使用可访问语义；仅在无稳定用户语义时使用专用 test id。
+- 每个测试用例独立创建 Pinia、Router 实例及受控时钟/网络替身，在 `afterEach` 中彻底恢复 fake timers、全局监听与 mock，严禁跨用例共享可变状态。
+- 异步断言须等待明确的 DOM 状态或 Promise 结算，禁止用固定时长 `sleep` 掩盖竞态；快照仅限短小稳定的结构化输出，禁止对整棵复杂组件 DOM 生成大体积快照。
 
 ## 正确示例
 
 ```ts
-render(UserForm)
-await userEvent.type(screen.getByLabelText('邮箱'), 'invalid')
-await userEvent.click(screen.getByRole('button', { name: '保存' }))
-expect(screen.getByText('请输入有效邮箱')).toBeVisible()
+// 沿用仓库已安装的 @vue/test-utils（或 @testing-library/vue）验证可见反馈与事件契约
+const wrapper = mount(UserEmailForm)
+await wrapper.find('input[type="email"]').setValue('invalid')
+await wrapper.find('form').trigger('submit')
+
+expect(wrapper.text()).toContain('请输入有效邮箱')
+expect(wrapper.emitted('submitted')).toBeUndefined()
 ```
 
 ## 反例
 
 ```ts
-expect(wrapper.vm.form.email).toBe('invalid')
+expect(wrapper.vm.internalForm.email).toBe('invalid')
 expect(wrapper.html()).toMatchSnapshot()
 ```
 
-该反例绑定组件内部字段，并用大快照替代用户可观察行为断言。
-
-## 自检清单
-
-- [ ] 测试是否覆盖公开行为而非内部实现？
-- [ ] 成功、空、失败、取消、竞态和重复操作是否按风险覆盖？
-- [ ] 外部依赖和运行环境是否可控且用例隔离？
-- [ ] 是否避免任意 sleep、脆弱选择器和大型快照？
-- [ ] 关键用户流程是否具有端到端回归？
+该反例直接断言组件内部私有字段，并用脆弱的全量 HTML 快照替代真实用户可见行为校验。

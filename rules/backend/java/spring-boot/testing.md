@@ -2,41 +2,37 @@
 
 ## 适用范围
 
-适用于 Spring slice、应用上下文、HTTP、配置、事务、安全和外部依赖集成测试。Java 通用测试原则同时适用。
+适用于 `@WebMvcTest` 切片、Testcontainers 集成测试与测试事务隔离；通用原则见 Java 测试规则。
 
-## 测试边界
+## 切片边界与真实方言
 
-- Controller 测试覆盖序列化、校验、状态码、错误契约和安全过滤，不用 mock 跳过 MVC 边界。
-- slice 测试只加载所需层；全上下文测试用于证明组装、配置、数据库迁移和跨层用例。
-- 至少有一组使用生产同类型数据库/中间件的集成测试，不只依赖不同方言的内存替代。
-- 外部 HTTP 使用协议级 stub/mock server，覆盖超时、无效 payload、重试、慢响应和断开。
-- 配置测试覆盖必填缺失、无效范围、覆盖优先级和敏感值不泄露。
-
-## 隔离与可维护性
-
-- 测试使用独立数据或可验证清理的事务策略，不依赖框架测试默认回滚掩盖真实提交行为。
-- 不得为提高 context cache 命中而在测试间共享可变 Bean 或身份状态。
-- 测试 profile 不得放宽生产安全不变式；凭据、CORS、CSRF、权限和序列化应保持同类语义。
+- Controller 使用 `@WebMvcTest` 覆盖路由、校验、状态码、错误结构与安全过滤链，不直接调方法跳过 MVC 边界。
+- 数据访问与缓存集成测试用 Testcontainers 启动同引擎 PostgreSQL/MySQL/Redis 验证方言 SQL、约束与迁移，不用 H2 替代验证方言特性。
+- 外部 HTTP 用 WireMock 或 `MockRestServiceServer` 覆盖超时、`429`/`5xx` 与畸形报文。
+- **警惕测试 `@Transactional` 自动回滚掩盖缺陷**：验证唯一约束冲突、乐观锁或 `AFTER_COMMIT` 回调时，必须让业务事务真实提交并在测试后显式清理；减少非必要 `@DirtiesContext` 重建容器。
 
 ## 正确示例
 
 ```java
-mockMvc.perform(post("/orders").content(invalidJson).contentType(APPLICATION_JSON))
-    .andExpect(status().isBadRequest())
-    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+@WebMvcTest(OrderController.class)
+@Import(SecurityConfig.class)
+class OrderControllerTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean CreateOrderService service;
+
+    @Test @WithMockUser(authorities = "order:create")
+    void blankCodeReturns400() throws Exception {
+        mvc.perform(post("/api/v1/orders").with(csrf())
+                .contentType(APPLICATION_JSON).content("{\"productCode\":\"\"}"))
+            .andExpect(status().isBadRequest());
+    }
+}
 ```
 
 ## 反例
 
 ```java
-@SpringBootTest @Test void contextLoads() {}
+@SpringBootTest class AppTests { @Test void contextLoads() {} }
 ```
 
-该反例只启动上下文，没有验证任何用例、契约、失败或安全行为。
-
-## 自检清单
-
-- [ ] slice 与全上下文测试是否各自验证正确边界？
-- [ ] HTTP、配置、事务和安全契约是否有失败测试？
-- [ ] 真实方言和协议是否在集成层被验证？
-- [ ] 数据、应用上下文和外部替身是否隔离可重复？
+该反例仅空启动重型容器而无任何协议、权限或契约行为断言。

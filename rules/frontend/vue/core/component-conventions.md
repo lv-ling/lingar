@@ -2,36 +2,26 @@
 
 ## 适用范围
 
-适用于 Vue 单文件组件的职责、props、emits、slots、双向绑定和组件通信。
+适用于 Vue 3.5+ 单文件组件（SFC）的职责边界、响应式 props 解构、类型化 emits/slots/model、模板引用与跨组件通信。
 
-## 组件职责
+## 组件职责与类型化契约（Vue 3.5+）
 
-- 页面组件负责页面编排；业务组件负责一个稳定用例；基础组件负责无业务依赖的交互或展示。
-- 组件拆分以职责、复用和独立测试价值为依据，不按固定行数机械拆分。
-- 网络协议、持久化实现和跨领域编排不得隐藏在展示组件中。
-- 不得用过多无语义包装组件增加实例层级，也不得用巨型组件承载整个页面业务。
+- 页面组件负责路由级编排，业务组件聚焦单一稳定用例，基础组件保持无业务依赖的通用交互；不按固定行数机械拆分透传空壳，也不把网络协议或存储细节塞入展示组件。
+- **优先使用 Vue 3.5+ 响应式 Props 解构**：通过 `const { selectedId = '', items } = defineProps<Props>()` 直接声明类型与默认值，替代冗长的 `withDefaults`；子组件严禁修改输入数据，将解构出的 prop 传给 `watch` 或外部 composable 时须包装为 getter `() => selectedId`。
+- 使用类型化 `defineEmits`、`defineSlots` 与 `defineModel` 定义最小公开契约：事件名表达已发生的业务事实（如 `selected`、`submitted`），`defineModel` 仅用于父子协同维护的单一受控值；互斥状态优先采用判别联合或 `variant` 字面量类型，避免堆叠互斥布尔 prop。
+- DOM 节点或子组件引用优先采用 Vue 3.5+ `useTemplateRef()`；默认不调用 `defineExpose`，确需命令式交互（如 `focus`/`validate`）时仅暴露最小方法集，严禁将内部状态整体暴露。
 
-## 组件 API
+## 通信与依赖边界
 
-- props、emits、slots 和 `defineModel` 必须类型化，并保持最小、稳定和可理解。
-- props 表达输入，emits 表达已经发生的事实，slots 表达结构扩展；子组件不得修改 props。
-- 事件名称应表达业务事实，例如 `submitted`、`selectionChanged`，禁止含糊的 `changeData`、`handleEvent`。
-- 双向绑定只用于父子共同维护的单一值；复杂状态使用显式 props 与事件，避免多个隐式 `v-model` 形成循环。
-- 布尔 props 应具有清晰默认语义；多个互斥布尔值应改为判别联合或单一 variant。
-- 组件不得依赖父组件内部实例、DOM 结构或未声明属性。
-
-## 通信与依赖
-
-- 父子通信使用 props、emits 和 slots；跨层共享业务状态使用明确 store 或组合函数。
-- provide/inject 只用于稳定上下文能力，key 必须类型化，注入缺失必须有明确失败或默认策略。
-- 禁止事件总线、挂载到 `window` 的可变状态和跨组件 ref 操作作为常规通信方式。
-- 组件对外暴露实例方法必须最小且有明确交互理由，不能把内部状态整体 expose。
+- 父子通信遵循单向数据流（props 向下、emits 向上、slots 扩展结构）；跨层级稳定上下文使用带 `InjectionKey<T>` 的类型化 `provide`/`inject` 并明确缺失兜底，跨路由共享业务状态使用 Pinia，禁止事件总线或跨组件直接篡改实例。
 
 ## 正确示例
 
 ```vue
 <script setup lang="ts">
-const props = defineProps<{
+import { useTemplateRef } from 'vue'
+
+const { items, selectedId = '' } = defineProps<{
   items: readonly { id: string; label: string }[]
   selectedId?: string
 }>()
@@ -39,17 +29,22 @@ const props = defineProps<{
 const emit = defineEmits<{
   selected: [id: string]
 }>()
+
+const groupEl = useTemplateRef<HTMLDivElement>('groupEl')
 </script>
 
 <template>
-  <button
-    v-for="item in props.items"
-    :key="item.id"
-    type="button"
-    @click="emit('selected', item.id)"
-  >
-    {{ item.label }}
-  </button>
+  <div ref="groupEl" role="group">
+    <button
+      v-for="item in items"
+      :key="item.id"
+      type="button"
+      :aria-pressed="item.id === selectedId"
+      @click="emit('selected', item.id)"
+    >
+      {{ item.label }}
+    </button>
+  </div>
 </template>
 ```
 
@@ -63,12 +58,4 @@ defineExpose({ props })
 </script>
 ```
 
-该反例绕过类型、修改输入，并把组件内部契约整体泄露给父组件。
-
-## 自检清单
-
-- [ ] 组件是否只有一个清晰职责？
-- [ ] props、emits、slots 和 model 是否类型化且最小？
-- [ ] 是否避免修改 props 和隐藏双向状态？
-- [ ] 事件名是否表达已经发生的业务事实？
-- [ ] 跨层通信和 expose 是否具有明确边界？
+该反例用 `any` 放弃组件契约、原地篡改父级传入数组，并将内部属性全量暴露给外部。

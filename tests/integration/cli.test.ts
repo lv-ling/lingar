@@ -176,7 +176,7 @@ test('rule and target management commands handle short names without ambiguity a
   assert.equal(run(project, ['remove', 'redis', '--yes']).status, 0)
   assert.equal(run(project, ['update', '--yes']).status, 0)
   const manifest = JSON.parse(await readFile(path.join(project, '.rulecast/manifest.json'), 'utf8')) as { catalog: { version: string }; explicitModules: string[] }
-  assert.equal(manifest.catalog.version, '1.4.0')
+  assert.equal(manifest.catalog.version, '1.4.1')
   assert.ok(!manifest.explicitModules.includes('backend.java.mybatis-plus'))
   assert.ok(!manifest.explicitModules.includes('backend.java.redis'))
   assert.ok(manifest.explicitModules.includes('common.security'))
@@ -231,7 +231,7 @@ test('target sync preserves the catalog lock and update changes it explicitly', 
   const update = run(project, ['update', '--yes', '--force'])
   assert.equal(update.status, 0, update.stderr)
   const updated = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
-  assert.equal(updated.catalog.version, '1.4.0')
+  assert.equal(updated.catalog.version, '1.4.1')
 })
 
 test('v1.3 to v1.4 rulecast update migrates redis and openapi split rules transactionally', async () => {
@@ -298,7 +298,7 @@ test('v1.3 to v1.4 rulecast update migrates redis and openapi split rules transa
     resolvedModules: string[]
   }
   assert.equal(manifest.generator.name, 'rulecast')
-  assert.equal(manifest.catalog.version, '1.4.0')
+  assert.equal(manifest.catalog.version, '1.4.1')
   assert.ok(manifest.resolvedModules.includes('backend.redis'))
   assert.ok(manifest.resolvedModules.includes('backend.openapi'))
   assert.equal(run(project, ['diff']).status, 0)

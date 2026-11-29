@@ -2,36 +2,37 @@
 
 ## 适用范围
 
-适用于 `#{}`/`${}`、XML 动态元素、列表条件、排序列、租户和数据权限过滤。
+适用于 `#{}`/`${}` 绑定、`<where>`/`<set>`/`<foreach>` 动态标签与防全表误操作校验。
 
-## 绑定与条件
+## 参数绑定与空条件防护
 
-- 所有数据值使用 `#{}` 绑定，禁止用 `${}` 拼接用户输入、文件内容或上游透传字符串。
-- 仅在数据库语法不支持参数绑定的识别符位置使用 `${}`，且值必须由服务端枚举/允许列表映射产生。
-- `<where>`、`<set>`、`<trim>` 等结构用来管理连接词和逗号，不依赖手工空格拼接。
-- 空集合、空字符串、可空布尔和全条件缺失的语义必须显式，不得意外退化为全表查询/更新。
-- IN 集合有数量上限；超限时分批、临时表或重新设计，不产生无界 SQL。
-- 租户和数据权限条件由受信身份上下文注入，不从请求 body 直接信任。
-- 动态写 SQL 在执行前验证业务条件和最大影响范围，必须有防全表门禁。
+- 所有数据值一律用 `#{}` 预编译绑定，严禁用 `${}` 拼接用户输入或上游透传值。
+- 仅在语法不支持占位符的标识符位置（动态排序列、`ASC`/`DESC`）可用 `${}`，且必须先由服务端硬编码枚举/白名单映射产生。
+- 统一用 `<where>`、`<set>`、`<trim>` 处理连接词与逗号，禁止手写 `WHERE 1=1`。
+- 执行动态查询或更新/删除前必须强制校验核心过滤条件非空，严禁因可选入参全为 `null` 退化为全表扫描或全表误写。
+- `<foreach>` 构造 `IN` 前必须判空短路，并限制单批上限（建议 `<= 500`，超限分批）。
 
 ## 正确示例
 
 ```xml
-<if test="status != null">AND status = #{status}</if>
-<foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+<select id="listByIds" resultType="com.example.order.OrderRow">
+  SELECT id, status FROM t_order
+  <where>
+    tenant_id = #{tenantId}
+    AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    <if test="status != null">AND status = #{status}</if>
+  </where>
+  ORDER BY ${safeSortCol} ${safeSortDir}
+</select>
 ```
 
 ## 反例
 
 ```xml
-ORDER BY ${request.sort}; DELETE FROM orders WHERE tenant_id = '${tenantId}'
+<update id="close">
+  UPDATE t_order SET status = 'CLOSED'
+  <where><if test="no != null">order_no = '${no}'</if></where>
+</update>
 ```
 
-该反例将排序和租户值直接拼接入 SQL，存在注入和跨租户访问风险。
-
-## 自检清单
-
-- [ ] 数据值是否全部参数绑定，识别符是否允许列表映射？
-- [ ] 空条件和空集合是否不会退化为全表操作？
-- [ ] IN、动态列和 SQL 长度是否有界？
-- [ ] 租户/数据权限条件是否来自受信上下文？
+该反例既因 `'${no}'` 存在 SQL 注入，又在 `no == null` 时退化为无 `WHERE` 全表更新。

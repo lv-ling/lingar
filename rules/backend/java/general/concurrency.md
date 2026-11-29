@@ -2,46 +2,33 @@
 
 ## 适用范围
 
-适用于多线程共享状态、Executor、Future、定时任务、并行流和取消。虚拟线程等能力取决于项目 Java 基线与压测，不作为通用强制要求。
+适用于共享状态同步、平台线程池、Java 21+ 虚拟线程、`CompletableFuture` 与上下文传播。
 
-## 状态、任务与资源
+## 线程池、异步与虚拟线程护栏
 
-- 默认使用不可变对象、线程封闭或消息传递；只在必要时共享可变状态。
-- 共享状态必须声明不变式和同步策略，不得混用多种机制导致部分保护。
-- 锁范围最小且顺序稳定；持锁时不进行无界等待、远程调用或用户回调。
-- 禁止业务代码随意 `new Thread` 或使用无界队列；Executor 必须有所有者、命名、容量、拒绝策略和关闭路径。
-- 线程池、队列和并发数根据 CPU/I/O 特性、下游容量和压测证据配置。
-- 每个异步操作必须有超时、取消和异常观察路径，不得丢弃 Future。
-- 定时任务明确重叠、误火、补偿和多实例执行策略。
-
-## 上下文与取消
-
-- 不得假设 ThreadLocal 自动传播到异步任务；请求、安全和追踪上下文使用经测试的显式机制。
-- 取消信号传播给子任务和阻塞调用，任务退出时清理资源。
-- 并行执行不得破坏原有顺序、事务、幂等和限流语义。
+- 共享可变状态须明确锁边界，持锁期间严禁远程 I/O 或无界等待。
+- 禁用裸 `new Thread` 或 `Executors` 无界工厂；平台 `ThreadPoolExecutor` 须指定线程名前缀、有界队列、核心/最大线程数、拒绝策略与优雅停机。
+- 异步调用必须设超时与异常捕获，禁止丢弃 `Future`；捕获 `InterruptedException` 须调 `Thread.currentThread().interrupt()`；上下文经装饰器显式传递并在 `finally` 清理。
+- **Java 21+ 虚拟线程（`spring.threads.virtual.enabled=true`）**：**严禁池化虚拟线程**，改用 `Semaphore` 限制下游并发；**JDK 21 避免在 `synchronized` 内执行阻塞 I/O**（防载体 pinning，改用 `ReentrantLock`）；严禁在虚拟线程 `ThreadLocal` 缓存大对象。
 
 ## 正确示例
 
 ```java
+if (!semaphore.tryAcquire()) throw new RejectedExecutionException("BUSY");
 try {
-    return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-} catch (InterruptedException cause) {
+    return client.getAsync(id).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+} catch (InterruptedException ex) {
     Thread.currentThread().interrupt();
-    throw new OperationCancelled(cause);
+    throw new IllegalStateException("INTERRUPTED", ex);
+} finally {
+    semaphore.release();
 }
 ```
 
 ## 反例
 
 ```java
-items.parallelStream().forEach(item -> remoteClient.update(item));
+items.parallelStream().forEach(i -> { synchronized (lock) { remote.call(i); } });
 ```
 
-该反例使用共享池无界并发调用下游，没有超时、限流、取消或错误聚合。
-
-## 自检清单
-
-- [ ] 共享可变状态是否完整受保护？
-- [ ] Executor、队列、并发度和关闭是否有所有者？
-- [ ] 超时、取消、中断和异常是否传播？
-- [ ] 是否经过竞争、资源饱和与停机测试？
+该反例占用公共池无超时调用下游，且在 `synchronized` 内阻塞触发虚拟线程 pinning。

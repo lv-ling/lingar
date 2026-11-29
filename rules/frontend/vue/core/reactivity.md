@@ -2,39 +2,38 @@
 
 ## 适用范围
 
-适用于 `ref`、`reactive`、`computed`、watcher、异步竞态和响应式资源清理。
+适用于 Vue 3.5+ 的响应式状态所有权、props 与 Pinia 解构响应性、`computed`/`watch` 约束及异步请求竞态清理。
 
-## 状态所有权
+## 状态所有权与安全解构
 
-- 最小化可变源状态；能从已有状态推导的值必须使用 `computed`，不得维护同步副本。
-- 同一状态只能有一个所有者。props、store、本地 ref 和 URL 之间同步时必须定义主数据源和方向。
-- 根据语义选择 `ref`、`reactive`、`shallowRef` 和普通常量；大型不可变数据和第三方实例不应被深度代理。
-- 解构响应式对象时必须保持响应性；需要解构 store 时使用 `storeToRefs`。
-- 不得把响应式代理直接传入持久化、网络 DTO 或领域模型。
+- 保持最小可变源状态与单一数据源，可由现有状态派生的值一律使用无副作用 `computed`，禁止维护手动同步的冗余 `ref` 副本。
+- 大型只读数据集与第三方重型实例（图表、编辑器、地图）优先使用 `shallowRef` 或 `markRaw`，避免无意义的深层 Proxy 追踪；严禁把响应式代理直接传入网络 DTO 或持久化存储。
+- **保持解构响应性**：Vue 3.5+ 中 `const { userId = 'guest' } = defineProps<Props>()` 在模板与 `computed` 内自动保留响应性，但将其传给 `watch` 或外部 composable 时必须传递 getter `() => userId`；解构 Pinia store 的状态与 getter 必须使用 `storeToRefs(store)`。
 
-## Computed 与 Watcher
+## Watcher 边界与异步取消
 
-- `computed` getter 必须无副作用，不得请求、写存储、埋点或修改其他状态。
-- watcher 必须监听最窄依赖，并说明为何不能用 computed 或显式事件替代。
-- 禁止默认深度监听大型对象；应监听稳定标识或拆分状态。
-- watcher 创建的请求、定时器和订阅必须在失效时通过 cleanup 取消。
-- 多个 watcher 不得相互写入形成隐式状态机或循环更新。
-
-## 异步与竞态
-
-- 参数变化触发异步任务时，必须取消旧任务或使用序号保证旧结果不能覆盖新状态。
-- loading、success、error 和 cancelled 必须具有明确互斥语义。
-- 组件卸载后不得继续写入页面状态或显示过期错误。
+- `computed` getter 严禁发起请求、写存储或修改其他状态；`watch` 仅用于确需响应数据变化的真实副作用，必须监听最窄依赖，禁止默认对大对象开启 `{ deep: true }` 或让多个 watcher 相互写回形成循环。
+- 监听源变化触发异步请求时，必须使用 `AbortController` 配合 `onCleanup`（或 Vue 3.5+ `onWatcherCleanup`）中止过期请求，并在 `try/catch` 中先判断 `if (controller.signal.aborted) return` 静默退出，防止取消请求产生未处理的 Promise rejection 或旧错误覆盖新状态。
 
 ## 正确示例
 
 ```ts
+const { userId = 'guest' } = defineProps<{ userId?: string }>()
+const user = shallowRef<User | null>(null)
+const errorMessage = ref<string | null>(null)
+
 watch(
-  () => props.userId,
-  async (userId, _previous, onCleanup) => {
+  () => userId,
+  async (id, _previous, onCleanup) => {
     const controller = new AbortController()
     onCleanup(() => controller.abort())
-    user.value = await getUser(userId, controller.signal)
+    errorMessage.value = null
+    try {
+      user.value = await getUser(id, controller.signal)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      errorMessage.value = normalizeErrorMessage(error)
+    }
   },
   { immediate: true },
 )
@@ -48,12 +47,4 @@ watch(state, async () => {
 }, { deep: true })
 ```
 
-该反例深度监听并修改同一对象，容易形成重复请求、循环更新和旧响应覆盖。
-
-## 自检清单
-
-- [ ] 是否只有最小源状态和单一所有者？
-- [ ] 派生值是否使用无副作用 computed？
-- [ ] watcher 是否必要且监听最窄依赖？
-- [ ] watcher 资源是否在失效和卸载时清理？
-- [ ] 异步结果是否防止乱序覆盖？
+该反例深度监听并回写同一响应式对象，且缺少取消与异常隔离，极易引发死循环更新、乱序覆盖与未捕获拒绝。

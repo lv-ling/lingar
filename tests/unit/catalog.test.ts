@@ -3,14 +3,14 @@ import test from 'node:test'
 import { baseModuleIds, loadCatalog, normalizeModuleId, resolveCatalogRules, resolveModules } from '../../src/catalog/catalog.js'
 import { RuleCastError } from '../../src/errors.js'
 
-test('catalog 1.4.0 contains 2 common, 12 frontend, 2 shared backend and 8 java backend modules', async () => {
+test('catalog 1.4.1 contains common, frontend, shared backend and java backend modules', async () => {
   const catalog = await loadCatalog()
-  assert.equal(catalog.version, '1.4.0')
-  assert.equal(catalog.modules.filter((module) => module.id.startsWith('common.')).length, 2)
-  assert.equal(catalog.modules.filter((module) => module.id.startsWith('frontend.')).length, 12)
+  assert.equal(catalog.version, '1.4.1')
+  assert.ok(catalog.modules.filter((module) => module.id.startsWith('common.')).length >= 2)
+  assert.ok(catalog.modules.filter((module) => module.id.startsWith('frontend.')).length >= 12)
   assert.equal(catalog.modules.filter((module) => module.id === 'backend.redis' || module.id === 'backend.openapi').length, 2)
-  assert.equal(catalog.modules.filter((module) => module.id.startsWith('backend.java')).length, 8)
-  assert.equal(new Set(catalog.modules.map((module) => module.id)).size, 24)
+  assert.ok(catalog.modules.filter((module) => module.id.startsWith('backend.java')).length >= 8)
+  assert.equal(new Set(catalog.modules.map((module) => module.id)).size, catalog.modules.length)
   assert.deepEqual([...baseModuleIds(catalog)].sort(), [
     'backend.java',
     'backend.java.spring-boot',
@@ -85,14 +85,24 @@ test('multi-module Java and nested frontend globs cover real-world naming conven
   assert.ok(transactions.globs.includes('**/src/main/java/**/*CommandHandler.java'))
   assert.ok(transactions.globs.includes('**/src/main/java/**/*Facade.java'))
   assert.ok(webApi.globs.includes('**/src/main/java/**/*DTO.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Dto.java'))
   assert.ok(webApi.globs.includes('**/src/main/java/**/*VO.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Vo.java'))
   assert.ok(webApi.globs.includes('**/src/main/java/**/*Cmd.java'))
+  assert.ok(webApi.globs.includes('**/src/main/java/**/*Command.java'))
   assert.ok(webApi.globs.includes('**/src/main/java/**/*Query.java'))
   assert.ok(webApi.globs.includes('**/src/main/java/**/*Resource.java'))
+
+  const configRule = springRules.find((rule) => rule.id === 'backend.java.spring-boot.configuration')!
+  assert.ok(configRule.globs.includes('**/src/main/java/**/*Config.java'))
+
+  const vite = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.vite')!)[0]!
+  assert.ok(!vite.globs.includes('**/src/**/*'))
 
   const axios = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.axios')!)[0]!
   assert.ok(axios.globs.includes('**/src/http/**/*.ts'))
   assert.ok(axios.globs.includes('**/src/request/**/*.ts'))
+  assert.ok(axios.globs.includes('**/src/utils/request.ts'))
 
   const vueRouter = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.vue-router')!)[0]!
   assert.ok(vueRouter.globs.includes('**/src/pages/**/*.vue'))

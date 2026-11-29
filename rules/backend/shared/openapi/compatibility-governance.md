@@ -2,40 +2,27 @@
 
 ## 适用范围
 
-适用于 code-first/design-first 事实源、版本、破坏性变更、废弃、lint、diff、生成代码和消费者契约。
+适用于契约唯一事实源、兼容性门禁、废弃下线与客户端 SDK 生成。
 
-## 事实源与变更
+## 事实源与变更门禁
 
-- 项目明确选择代码或 OpenAPI 文件为唯一契约事实源，另一方由可重现生成/验证得到，不手工维护两份独立真相。
-- CI 运行 schema 验证、组织 lint、生成稳定性和与基线契约的语义 diff，生成漂移必须阻断。
-- 删除/改名路径、method、参数、字段、状态码或枚举，收紧校验，将可选改为必填，改变默认值/语义均需破坏性评审。
-- “只新增字段/枚举”也要考虑严格客户端、生成 SDK 和未知值行为，不机械归类为无风险。
-- 破坏性变更使用明确版本边界或兼容迁移，不通过静默改变同一端点语义。
-
-## 废弃与验证
-
-- 废弃契约标记 deprecated，提供替代方案、时间表、使用量观测和消费者通知，不在无证据情况下删除。
-- 生成 SDK 使用锁定版本的生成器和可重现命令，生成代码不手工修改。
-- 提供者契约测试验证运行时符合文档，高风险消费者使用消费者驱动契约或等价集成测试。
-- 发布证据保留契约版本、diff、审批、测试结果和生成产物校验和。
+- 明确选择代码或 OpenAPI 文件为唯一事实源，另一方由流水线可重现生成并校验，禁止手工双写。
+- CI 自动执行 Schema 校验、规范 lint、漂移检查及相对生产基线的 `semantic diff`，未审批破坏性变更直接阻断。
+- 删除或改名路径/方法/参数/响应字段/状态码/枚举、收紧输入校验、可选改必填或改变默认值均属破坏性变更，须通过显式版本迁移发布。
+- 新增响应字段或枚举值前须评估消费端未知字段/未知枚举容错策略。
+- 废弃契约标记 `deprecated: true`，声明替代方案与 `Sunset` 时间表，凭零调用监控下线；SDK 生成目录禁止手工修改。
 
 ## 正确示例
 
-```text
-generate -> validate -> lint -> semantic diff -> provider tests -> consumer tests -> publish versioned artifact
+```sh
+redocly lint openapi.yaml
+oasdiff breaking openapi-baseline.yaml openapi.yaml --fail-on ERR # 执行 semantic diff
 ```
 
 ## 反例
 
-```text
-rename response field in code, regenerate spec, accept snapshot, deploy
+```sh
+cp build/generated-openapi.yaml openapi.yaml && git commit -am "update spec"
 ```
 
-该反例将明确破坏性变更当作快照噪声，没有评审客户端迁移和版本策略。
-
-## 自检清单
-
-- [ ] 契约是否只有一个事实源且生成可重现？
-- [ ] CI 是否执行验证、lint、语义 diff 和契约测试？
-- [ ] 字段、枚举、默认值和校验变化是否经兼容性评审？
-- [ ] 废弃是否有替代方案、时间表、使用量和消费者通知？
+该反例未经兼容性比对直接覆盖契约基线，会将破坏性字段变更静默推向消费方。

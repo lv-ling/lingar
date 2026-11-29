@@ -2,52 +2,51 @@
 
 ## 适用范围
 
-适用于 Vue、React 等前端项目的按钮状态、异步防重、表单反馈、确认框、弹窗/抽屉、批量操作、危险确认与无障碍交互。本规则定义跨组件库的通用交互语义。
+适用于 Vue、React 等前端项目的按钮状态表达、异步防重复提交、操作风险分级确认、表单错误定位与模态浮层无障碍交互。
 
-## 交互状态与异步防重复提交
+## 异步状态与防重复提交
 
-- 可触发操作必须显式区分 `idle`、`loading`、`success`、`error` 与 `disabled`；`disabled` 表示前置条件未满足（原因不明显时提供邻近说明，不只靠 hover tooltip），`loading` 表示请求处理中，不得用固定延时伪造完成。
-- 点击触发异步命令后须在同一事件周期立即进入 `loading` 并阻止重复触发（同步覆盖按钮点击、表单 Enter 提交与快捷键触发），在 `finally` 中统一释放；仅锁定冲突控件，不影响无关取消或查看。
-- 高频查询（搜索、筛选）使用防抖与取消旧请求；创建、支付、删除等写命令必须严格互斥防重，且不能替代服务端幂等与权限校验。
-- 组件卸载或上下文切换时取消过期任务；请求失败后恢复可操作状态、保留用户已填输入并给出可执行的重试或修正提示。
+- 可触发操作必须明确区分 `idle`、`loading`、`disabled` 与错误态；`disabled` 仅用于前置条件未满足（原因不直观时提供邻近文本说明，不只靠 hover tooltip），`loading` 必须由响应式状态驱动按钮禁用与 `aria-busy` 反馈，严禁用固定延时伪造完成。
+- 触发写命令（提交表单、支付、删除）时须在同一事件周期同步加锁并更新响应式 `loading` 状态，同时拦截连点、表单 Enter 与快捷键重复触发，在 `finally` 中统一释放；失败时保留用户已填输入并给出可恢复提示。
+- 高频读取（搜索、筛选）采用防抖并取消过期请求；客户端防重锁不能替代服务端幂等与权限校验。
 
-## 按钮层级、危险分级与确认框
+## 按钮语义与风险分级确认
 
-- 同一操作区通常仅设一个 `primary` 主按钮，文案使用明确“动词 + 对象”（如“保存配置”“发布版本”），禁止使用“确定”“处理”等模糊词；颜色不得作为唯一语义线索，图标按钮必须具备可访问名称。
-- 破坏性操作使用 `danger` 语义 token，高风险可恢复操作使用 `warning` 语义 token；禁止在列表单击后无确认直接执行删除/作废，也禁止为无风险查看或空关闭叠加多余确认。
+- 同一操作区通常仅设一个 `primary` 主按钮，文案采用明确“动词 + 对象”（如“发布版本”“删除成员”），禁用“确定”“处理”等含糊文案；图标按钮须具备 `aria-label` 等可访问名称，不单靠颜色传递语义。
 
-| 风险 | 常见场景 | 默认策略 |
+| 风险 | 典型场景 | 默认交互策略 |
 | --- | --- | --- |
-| 低 | 收藏、标记已读、可即时撤销排序 | 直接执行，必要时提供限时撤销 |
+| 低 | 收藏、标记已读、可即时撤销操作 | 直接执行，按需提供限时撤销 |
 | 中 | 覆盖草稿、重置筛选、撤回个人内容 | warning 确认并说明影响 |
-| 高 | 删除、作废、权限变更、批量处理 | danger/warning 确认，列出对象和后果 |
-| 极高 | 永久删除大量数据、付款、影响他人的发布 | 强化确认（输入名称/勾选）、服务端再校验及审计 |
+| 高 | 删除、作废、权限变更、批量写操作 | danger/warning 确认，列明对象、数量与后果 |
+| 极高 | 永久清理核心数据、资金扣款、全量发布 | 输入目标名称等强化确认 + 服务端二次校验 |
 
-- 确认框标题与主按钮须复述具体动作（如“删除用户”而非“温馨提示”），正文列明作用对象、数量与是否可逆；默认焦点置于“取消”等安全动作，严禁按 Enter、点遮罩或按 Escape 误触发危险确认。
-- 确认请求执行中锁定确认按钮并在成功后才关闭弹窗；失败时保留弹窗上下文展示错误，禁止先关窗再仅弹一条“操作失败”。
+- 确认弹窗默认焦点置于“取消”等安全动作，严禁点遮罩或按 Escape 误触发确认；异步确认请求进行中锁定确认按钮，成功后才关闭弹窗，失败时留在弹窗内展示原因。
 
-## 表单、浮层、批量与反馈一致性
+## 表单、浮层与批量反馈
 
-- 表单字段错误就近关联展示，提交失败自动滚动并聚焦首个错误字段；存在未保存修改时对关闭浮层或路由离开做显式拦截。
-- 弹窗/抽屉打开时移入焦点并约束在模态内，关闭后归还触发元素；严禁多层 modal 嵌套，复杂流程改用步骤视图或独立页面。
-- 批量操作须清晰展示已选数量与跨页范围（当前页 vs 全部筛选结果），仅锁定受影响行或集合。
-- 界面状态已直观更新时不重复堆叠成功 Toast；关键错误、部分失败明细与需后续处理的反馈须保留在页面或弹窗内，并遵守键盘可达与 `prefers-reduced-motion` 偏好（对齐 WAI-ARIA Button / Alert Dialog 与 WCAG 2.2 Status Messages）。
+- 表单校验错误就近关联对应字段，提交失败自动滚动并聚焦首个错误控件；存在未保存更改时拦截抽屉/弹窗关闭与路由离开。
+- 模态弹窗/抽屉打开时移入并约束焦点、关闭后归还触发元素，禁止多层 modal 嵌套；批量操作须标明作用范围（当前页 vs 全部筛选结果），界面已直观更新时不重复堆叠成功 Toast。
 
 ## 正确示例
 
 ```ts
-let submitting = false
-
-async function submitOrder(): Promise<void> {
-  if (submitting) return
-  submitting = true
-  try {
-    await saveOrder()
-    showSuccess('订单已保存')
-  } catch (error) {
-    showActionError(normalizeError(error))
-  } finally {
-    submitting = false
+// isSubmitting 同步读取重入互斥锁，setSubmitting 更新响应式状态以渲染按钮 loading / disabled / aria-busy
+export function createSubmitOrderHandler(
+  isSubmitting: () => boolean,
+  setSubmitting: (busy: boolean) => void,
+) {
+  return async function handleSubmitOrder(): Promise<void> {
+    if (isSubmitting()) return
+    setSubmitting(true)
+    try {
+      await saveOrder()
+      showSuccess('订单已保存')
+    } catch (error) {
+      showActionError(normalizeError(error))
+    } finally {
+      setSubmitting(false)
+    }
   }
 }
 ```
@@ -55,17 +54,14 @@ async function submitOrder(): Promise<void> {
 ## 反例
 
 ```ts
+let submitting = false // 非响应式普通变量无法驱动 UI 渲染 loading/disabled，且模块级变量会跨实例串扰
+
 async function removeUser(id: string): Promise<void> {
+  if (submitting) return
+  submitting = true
   await api.delete(`/users/${id}`)
   toast('操作成功')
 }
 ```
 
-该反例缺少二次确认、防重复锁定、`loading` 反馈与失败恢复，用户无法感知风险或定位错误。
-
-## 自检清单
-
-- [ ] 异步命令是否立即进入 `loading`、阻断重复触发并在 `finally` 释放？
-- [ ] 主、次、`danger`、`warning` 按钮是否语义清晰且不单靠颜色区分？
-- [ ] 高风险与批量操作是否采用含对象、数量与安全默认焦点的 danger/warning 确认？
-- [ ] 表单首错聚焦、未保存拦截、浮层焦点归还与键盘无障碍是否完备？
+该反例对高危删除缺少 `danger/warning 确认`，使用非响应式变量导致按钮无加载禁用态，且异常未捕获时锁永远无法释放。

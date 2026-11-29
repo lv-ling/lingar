@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- 全面修正规则库（官方规则目录升级至 `v1.4.1`）中的 9 处 P0 技术与示例缺陷：修复 MyBatis-Plus `update(null, wrapper)` 导致 `@Version` 乐观锁与自动填充静默失效、补充多租户/逻辑删除前置注入 `WHERE` 后 `BlockAttackInnerInterceptor` 对空业务条件失明的防护断言、区分 Java 17 与 Java 21+ `switch` 类型模式匹配语法基线与 POJO 布尔字段禁 `is` 前缀约定、阐明 Redisson 传入正数 `leaseTime` 关闭 Watchdog 续期的互斥边界、补充 JDK 21+ 虚拟线程防 pinning 与禁池化红线、修复 Vue `watch` 取消请求未捕获 `AbortError`、去除 `watchEffect` 冗余 `onScopeDispose` 与 SSR 未保护 `document` 访问、修正异步交互按钮响应式 `loading` 状态、补充 Pinia Setup Store 无内置 `$reset()` 警示，以及修正 UnoCSS `content.pipeline` 机制描述与 Vite 共享规则框架中立化。
+- 重构 `rules/catalog.json` 触发路由与规则瘦身提效：移除全量 57 份规则末尾纯复述性质的 `## 自检清单` 与跨文件重复教条（整体规则体积缩减约 25%–35%），彻底消除 `{a,b}` 花括号 glob 在跨 Agent 逗号拼接下的截断风险；移除 `frontend.vite` 的 `**/src/**/*`、前后端 `testing` 规则的主代码路径与后端宽泛的 `**/src/main/resources/**/*`，补齐 `*Config.java`、`*Dto.java`/`*Vo.java`、`*Dao.java`、`*TypeHandler.java`、`hooks/**`、`use*.ts`、`utils/request.ts`、`settings.gradle(.kts)` 及无 `src/` 根目录前端结构。
+- 优化 Claude Code 与 GitHub Copilot 根文件受管路由块体积（改用精简规则清单替代重复打印全量 glob 列表），并将交互式 `init` / `add` 技术栈菜单升级为 `catalog.domains` 元数据动态驱动且支持元框架依赖闭包过滤，为后续扩展 React / Next.js / Tailwind CSS 等多技术栈解除耦合。
+
 ## 1.1.0
 
 - 新增零外部依赖的终端交互式 TUI 选择器模块（`src/ui/prompts.ts`）：基于原生 ANSI 与 `node:readline` 提供支持 `↑/↓` 移动、`Space` 勾选/取消、`a` 全选切换、超长列表滑动视口滚动（默认 12 行分页防折行）、必填防空提示与 `Esc`/`Ctrl+C` 安全取消的 `select`、`multiselect` 与 `confirm` 组件。

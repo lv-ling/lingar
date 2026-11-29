@@ -1,6 +1,6 @@
 {
   "name": "@linglab/rulecast",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "按需生成并安全同步多种 AI 编码 Agent 项目级与全局规则的 CLI",
   "keywords": [
     "ai",

@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "domains": {
     "frontend": {
       "defaultLanguage": "typescript",
@@ -27,46 +27,231 @@
     }
   },
   "modules": [
-    { "id": "common.security", "version": "1.0.0", "status": "stable", "rulePath": "common/security/baseline.md", "requires": [], "conflicts": [], "overlaps": [], "globs": ["**/*"], "description": "跨技术栈密钥零硬编码、允许列表脱敏与外部输入边界校验约定" },
-    { "id": "common.git", "version": "1.0.0", "status": "stable", "rulePath": "common/git/workflow.md", "requires": [], "conflicts": [], "overlaps": [], "globs": ["**/*"], "description": "跨技术栈原子提交、Conventional Commits、分支卫生与锁文件一致性约定" },
-    { "id": "frontend.typescript", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/typescript/language.md", "requires": [], "conflicts": [], "overlaps": [], "globs": ["**/*.ts", "**/*.tsx", "**/*.vue"], "description": "TypeScript 类型、模块和错误处理约定" },
     {
-      "id": "frontend.vue",
+      "id": "common.security",
+      "version": "1.1.0",
+      "status": "stable",
+      "rulePath": "common/security/baseline.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/*"],
+      "description": "跨技术栈密钥零硬编码、允许列表脱敏与外部输入边界校验约定"
+    },
+    {
+      "id": "common.git",
+      "version": "1.1.0",
+      "status": "stable",
+      "rulePath": "common/git/workflow.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/*"],
+      "description": "跨技术栈原子提交、提交信息风格继承、分支卫生与锁文件一致性约定"
+    },
+    {
+      "id": "frontend.typescript",
       "version": "1.2.0",
       "status": "stable",
+      "rulePath": "frontend/shared/typescript/language.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.vue", "**/tsconfig*.json"],
+      "description": "TypeScript 类型、模块和错误处理约定"
+    },
+    {
+      "id": "frontend.vue",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "framework", "rulePath": "frontend/vue/core/framework.md", "globs": ["**/src/**/*.vue", "**/src/**/*.ts"], "description": "Vue 3 框架边界、生命周期和应用集成" },
-        { "topic": "project-structure", "rulePath": "frontend/vue/core/project-structure.md", "globs": ["**/src/views/**/*", "**/src/pages/**/*", "**/src/components/**/*", "**/src/router/**/*"], "description": "Vue 页面、私有组件、目录和命名规范" },
-        { "topic": "component-conventions", "rulePath": "frontend/vue/core/component-conventions.md", "globs": ["**/src/**/*.vue"], "description": "Vue props、emits、slots 与组件 API 约定" },
-        { "topic": "reactivity", "rulePath": "frontend/vue/core/reactivity.md", "globs": ["**/src/**/*.vue", "**/src/**/*.ts"], "description": "Vue 响应式状态、watcher 与副作用约定" },
-        { "topic": "composables", "rulePath": "frontend/vue/core/composables.md", "globs": ["**/src/**/*.vue", "**/src/**/composables/**/*.ts"], "description": "Vue 组合函数输入、所有权和清理约定" },
-        { "topic": "template-accessibility", "rulePath": "frontend/vue/core/template-accessibility.md", "globs": ["**/src/**/*.vue"], "description": "Vue 模板语义、交互状态与可访问性约定" },
-        { "topic": "performance", "rulePath": "frontend/vue/core/performance.md", "globs": ["**/src/**/*.vue", "**/src/**/*.ts"], "description": "Vue 加载、更新与大型列表性能约定" },
-        { "topic": "testing", "rulePath": "frontend/vue/core/testing.md", "globs": ["**/src/**/*.vue", "**/src/**/*.test.ts", "**/src/**/*.spec.ts", "**/tests/**/*"], "description": "Vue 组件、组合函数和用户流程测试约定" }
+        {
+          "topic": "framework",
+          "rulePath": "frontend/vue/core/framework.md",
+          "globs": ["**/src/main.ts", "**/src/main.js", "**/src/app.ts", "**/src/App.vue", "**/src/plugins/**/*.ts", "**/src/**/*.vue"],
+          "description": "Vue 3 框架边界、生命周期和应用集成"
+        },
+        {
+          "topic": "project-structure",
+          "rulePath": "frontend/vue/core/project-structure.md",
+          "globs": ["**/src/views/**/*", "**/src/pages/**/*", "**/src/layouts/**/*", "**/src/components/**/*", "**/src/router/**/*", "**/src/modules/**/*", "**/src/features/**/*"],
+          "description": "Vue 页面、文件路由、私有组件、目录和命名规范"
+        },
+        {
+          "topic": "component-conventions",
+          "rulePath": "frontend/vue/core/component-conventions.md",
+          "globs": ["**/src/**/*.vue"],
+          "description": "Vue 3.5+ props 解构、emits、slots 与组件 API 约定"
+        },
+        {
+          "topic": "reactivity",
+          "rulePath": "frontend/vue/core/reactivity.md",
+          "globs": ["**/src/**/*.vue", "**/src/**/composables/**/*.ts", "**/src/**/hooks/**/*.ts", "**/src/**/stores/**/*.ts", "**/src/**/store/**/*.ts"],
+          "description": "Vue 响应式状态、watcher 清理与异步取消约定"
+        },
+        {
+          "topic": "composables",
+          "rulePath": "frontend/vue/core/composables.md",
+          "globs": ["**/src/**/*.vue", "**/src/**/composables/**/*.ts", "**/src/**/hooks/**/*.ts", "**/src/**/use*.ts"],
+          "description": "Vue 组合函数输入、所有权和外部资源清理约定"
+        },
+        {
+          "topic": "template-accessibility",
+          "rulePath": "frontend/vue/core/template-accessibility.md",
+          "globs": ["**/src/**/*.vue"],
+          "description": "Vue 模板语义、交互状态与可访问性约定"
+        },
+        {
+          "topic": "performance",
+          "rulePath": "frontend/vue/core/performance.md",
+          "globs": ["**/src/**/*.vue", "**/src/router/**/*.ts"],
+          "description": "Vue 按需加载、浅层响应与大型列表性能约定"
+        },
+        {
+          "topic": "testing",
+          "rulePath": "frontend/vue/core/testing.md",
+          "globs": ["**/*.test.ts", "**/*.spec.ts", "**/*.test.tsx", "**/*.spec.tsx", "**/tests/**/*", "**/__tests__/**/*", "**/e2e/**/*", "**/vitest.config.*", "**/playwright.config.*"],
+          "description": "Vue 组件、组合函数和用户流程测试约定"
+        }
       ],
       "requires": ["frontend.typescript"],
       "conflicts": [],
       "overlaps": [],
       "description": "Vue 3 框架、项目结构、组件与工程质量约定"
     },
-    { "id": "frontend.vite", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/vite/build.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/vite.config.*", "**/src/**/*"], "description": "Vite 构建、环境变量与资源约定" },
-    { "id": "frontend.vue-router", "version": "1.1.0", "status": "stable", "rulePath": "frontend/vue/vue-router/routing.md", "requires": ["frontend.vue"], "conflicts": [], "overlaps": [], "globs": ["**/src/router/**/*.ts", "**/src/views/**/*.vue", "**/src/pages/**/*.vue"], "description": "Vue Router 路由、守卫和元信息约定" },
-    { "id": "frontend.axios", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/axios/request.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/src/api/**/*.ts", "**/src/services/**/*.ts", "**/src/http/**/*.ts", "**/src/request/**/*.ts"], "description": "Axios 实例、错误归一化与请求生命周期" },
-    { "id": "frontend.pinia", "version": "1.1.0", "status": "stable", "rulePath": "frontend/vue/pinia/state.md", "requires": ["frontend.vue"], "conflicts": [], "overlaps": [], "globs": ["**/src/stores/**/*.ts", "**/src/store/**/*.ts"], "description": "Pinia store 状态和副作用边界" },
-    { "id": "frontend.element-plus", "version": "1.1.0", "status": "stable", "rulePath": "frontend/vue/element-plus/components.md", "requires": ["frontend.vue"], "conflicts": [], "overlaps": [], "globs": ["**/src/**/*.vue"], "description": "Element Plus 表单、反馈和危险操作约定" },
-    { "id": "frontend.unocss", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/unocss/style.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/uno.config.*", "**/src/**/*.{vue,ts,tsx}"], "description": "UnoCSS 原子类、shortcuts 和主题约定" },
-    { "id": "frontend.echarts", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/echarts/chart.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/src/**/*.{vue,ts,tsx}"], "description": "ECharts 生命周期、数据和可访问性约定" },
-    { "id": "frontend.i18n", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/i18n/internationalization.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/src/**/*.{vue,ts,tsx}", "**/src/locales/**/*", "**/locales/**/*"], "description": "前端文案、locale、格式化、回退和翻译资源约定" },
-    { "id": "frontend.storage", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/storage/browser-storage.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/src/**/*.{vue,ts,tsx}"], "description": "浏览器存储选型、版本、迁移、安全和容量约定" },
-    { "id": "frontend.interaction", "version": "1.1.0", "status": "stable", "rulePath": "frontend/shared/interaction/user-interaction.md", "requires": ["frontend.typescript"], "conflicts": [], "overlaps": [], "globs": ["**/src/**/*.{vue,ts,tsx,html}"], "description": "异步按钮、语义操作、危险确认和通用交互反馈约定" },
+    {
+      "id": "frontend.vite",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/vite/build.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/vite.config.*", "**/vitest.config.*", "**/index.html", "**/.env*", "**/env.d.ts", "**/src/env.d.ts"],
+      "description": "Vite 构建、环境变量与资源约定"
+    },
+    {
+      "id": "frontend.vue-router",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/vue/vue-router/routing.md",
+      "requires": ["frontend.vue"],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/router/**/*.ts", "**/src/routes/**/*.ts", "**/src/permission.ts", "**/src/views/**/*.vue", "**/src/pages/**/*.vue", "**/src/layouts/**/*.vue", "**/src/App.vue"],
+      "description": "Vue Router 声明式/文件路由、守卫和元信息约定"
+    },
+    {
+      "id": "frontend.axios",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/axios/request.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/api/**/*.ts", "**/src/apis/**/*.ts", "**/src/services/**/*.ts", "**/src/service/**/*.ts", "**/src/http/**/*.ts", "**/src/request/**/*.ts", "**/src/utils/request.ts", "**/src/utils/http.ts", "**/lib/http/**/*.ts", "**/services/**/*.ts"],
+      "description": "Axios 实例、错误归一化与请求生命周期"
+    },
+    {
+      "id": "frontend.pinia",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/vue/pinia/state.md",
+      "requires": ["frontend.vue"],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/stores/**/*.ts", "**/src/store/**/*.ts", "**/src/**/stores/**/*.ts", "**/src/**/store/**/*.ts"],
+      "description": "Pinia Setup Store 状态、显式 reset 与副作用边界"
+    },
+    {
+      "id": "frontend.element-plus",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/vue/element-plus/components.md",
+      "requires": ["frontend.vue"],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/**/*.vue", "**/src/plugins/**/*.ts", "**/src/styles/**/*", "**/src/main.ts"],
+      "description": "Element Plus 表单、反馈和危险操作约定"
+    },
+    {
+      "id": "frontend.unocss",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/unocss/style.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/uno.config.*", "**/unocss.config.*", "**/src/**/*.vue", "**/src/**/*.tsx", "**/src/**/*.jsx", "**/app/**/*.tsx", "**/components/**/*.tsx", "**/pages/**/*.tsx", "**/src/**/*.css", "**/app/**/*.css"],
+      "description": "UnoCSS 原子类、shortcuts 和主题约定"
+    },
+    {
+      "id": "frontend.echarts",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/echarts/chart.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/**/*Chart*.vue", "**/src/**/*chart*.vue", "**/src/**/*Chart*.tsx", "**/src/**/*chart*.tsx", "**/src/**/*Dashboard*.vue", "**/src/**/*Dashboard*.tsx", "**/src/**/charts/**/*", "**/components/**/*Chart*.tsx", "**/components/**/charts/**/*"],
+      "description": "ECharts 生命周期、按需引入和可访问性约定"
+    },
+    {
+      "id": "frontend.i18n",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/i18n/internationalization.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/locales/**/*", "**/locales/**/*", "**/src/i18n/**/*", "**/i18n/**/*", "**/messages/**/*", "**/src/**/*.vue", "**/src/**/*.tsx", "**/app/**/*.tsx", "**/components/**/*.tsx", "**/index.html"],
+      "description": "前端文案、locale、格式化、回退和翻译资源约定"
+    },
+    {
+      "id": "frontend.storage",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/storage/browser-storage.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/**/storage/**/*.ts", "**/src/**/auth/**/*.ts", "**/src/**/stores/**/*.ts", "**/src/**/store/**/*.ts", "**/src/**/utils/**/*storage*.ts", "**/src/**/composables/**/*.ts", "**/src/**/hooks/**/*.ts", "**/lib/**/storage*.ts", "**/lib/**/auth*.ts"],
+      "description": "浏览器存储选型、Token/Cookie 安全、版本迁移和容量约定"
+    },
+    {
+      "id": "frontend.interaction",
+      "version": "1.2.0",
+      "status": "stable",
+      "rulePath": "frontend/shared/interaction/user-interaction.md",
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "globs": ["**/src/**/*.vue", "**/src/**/*.tsx", "**/src/**/*.jsx", "**/app/**/*.tsx", "**/components/**/*.tsx", "**/pages/**/*.tsx"],
+      "description": "异步按钮、语义操作、危险确认和通用交互反馈约定"
+    },
     {
       "id": "backend.redis",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "stable",
       "rules": [
-        { "topic": "cache", "rulePath": "backend/shared/redis/cache.md", "globs": ["**/*.{java,kt,go,py,ts,js}", "**/src/main/resources/**/*", "**/config/**/*"], "description": "跨语言 Redis 选型、key、TTL、序列化和数据分类约定" },
-        { "topic": "consistency", "rulePath": "backend/shared/redis/consistency.md", "globs": ["**/*.{java,kt,go,py,ts,js}", "**/tests/**/*", "**/*_test.go", "**/test_*.py"], "description": "跨语言 Redis cache-aside、失效、防击穿、防穿透和容许陈旧约定" },
-        { "topic": "operations", "rulePath": "backend/shared/redis/operations.md", "globs": ["**/*.{java,kt,go,py,ts,js}", "**/src/main/resources/**/*", "**/config/**/*"], "description": "跨语言 Redis 容量、热点、大 key、集群、超时、原子操作和可观测性约定" }
+        {
+          "topic": "cache",
+          "rulePath": "backend/shared/redis/cache.md",
+          "globs": ["**/*Redis*.*", "**/*Cache*.*", "**/cache/**/*", "**/redis/**/*", "**/application*.yml", "**/application*.yaml", "**/application*.properties"],
+          "description": "跨语言 Redis 选型、key、TTL、序列化和数据分类约定"
+        },
+        {
+          "topic": "consistency",
+          "rulePath": "backend/shared/redis/consistency.md",
+          "globs": ["**/*Redis*.*", "**/*Cache*.*", "**/cache/**/*", "**/redis/**/*", "**/*Service*.java", "**/*Service*.kt", "**/*Service*.go", "**/*service*.py"],
+          "description": "跨语言 Redis cache-aside、失效、防击穿、防穿透和容许陈旧约定"
+        },
+        {
+          "topic": "operations",
+          "rulePath": "backend/shared/redis/operations.md",
+          "globs": ["**/*Redis*.*", "**/*Cache*.*", "**/cache/**/*", "**/redis/**/*", "**/application*.yml", "**/application*.yaml", "**/application*.properties", "**/config/**/*redis*.*"],
+          "description": "跨语言 Redis 容量、热点、大 key、集群、超时、原子操作和可观测性约定"
+        }
       ],
       "requires": [],
       "conflicts": [],
@@ -75,12 +260,27 @@
     },
     {
       "id": "backend.openapi",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "stable",
       "rules": [
-        { "topic": "api-documentation", "rulePath": "backend/shared/openapi/api-documentation.md", "globs": ["**/openapi/**/*.{yaml,yml,json}", "**/swagger/**/*.{yaml,yml,json}", "**/src/main/resources/**/*.{yaml,yml,json}", "**/*.{java,kt,go,py,ts,js}"], "description": "跨语言 OpenAPI 端点、operationId、状态码、错误与安全契约约定" },
-        { "topic": "schema-examples", "rulePath": "backend/shared/openapi/schema-examples.md", "globs": ["**/openapi/**/*.{yaml,yml,json}", "**/swagger/**/*.{yaml,yml,json}", "**/src/main/resources/**/*.{yaml,yml,json}", "**/*.{java,kt,go,py,ts,js}"], "description": "跨语言 OpenAPI schema、可空、枚举、时间、分页和脱敏示例约定" },
-        { "topic": "compatibility-governance", "rulePath": "backend/shared/openapi/compatibility-governance.md", "globs": ["**/openapi/**/*.{yaml,yml,json}", "**/swagger/**/*.{yaml,yml,json}", "**/src/main/resources/**/*.{yaml,yml,json}", "**/src/test/**/*", "**/tests/**/*", "**/*.{java,kt,go,py,ts,js}"], "description": "跨语言 OpenAPI 版本、兼容性、废弃、lint、diff 和消费者契约约定" }
+        {
+          "topic": "api-documentation",
+          "rulePath": "backend/shared/openapi/api-documentation.md",
+          "globs": ["**/openapi/**/*.yaml", "**/openapi/**/*.yml", "**/openapi/**/*.json", "**/swagger/**/*.yaml", "**/swagger/**/*.yml", "**/swagger/**/*.json", "**/*Controller.java", "**/*Resource.java", "**/*Api.java", "**/*Router*.go", "**/*router*.py"],
+          "description": "跨语言 OpenAPI 端点、operationId、状态码、错误与安全契约约定"
+        },
+        {
+          "topic": "schema-examples",
+          "rulePath": "backend/shared/openapi/schema-examples.md",
+          "globs": ["**/openapi/**/*.yaml", "**/openapi/**/*.yml", "**/openapi/**/*.json", "**/swagger/**/*.yaml", "**/swagger/**/*.yml", "**/swagger/**/*.json", "**/*DTO.java", "**/*Dto.java", "**/*VO.java", "**/*Vo.java", "**/*Request.java", "**/*Response.java", "**/*Schema*.py"],
+          "description": "跨语言 OpenAPI schema、可空、枚举、时间、分页和脱敏示例约定"
+        },
+        {
+          "topic": "compatibility-governance",
+          "rulePath": "backend/shared/openapi/compatibility-governance.md",
+          "globs": ["**/openapi/**/*.yaml", "**/openapi/**/*.yml", "**/openapi/**/*.json", "**/swagger/**/*.yaml", "**/swagger/**/*.yml", "**/swagger/**/*.json", "**/*ApiTest*.*", "**/*ContractTest*.*"],
+          "description": "跨语言 OpenAPI 版本、兼容性、废弃、lint、diff 和消费者契约约定"
+        }
       ],
       "requires": [],
       "conflicts": [],
@@ -88,86 +288,256 @@
       "description": "跨语言 OpenAPI 端点契约、Schema、脱敏示例与兼容性治理约定"
     },
     {
-      "id": "backend.java", "version": "1.2.0", "status": "stable",
+      "id": "backend.java",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "language", "rulePath": "backend/java/general/language.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Java 命名、Record/Sealed 类型、空值、集合、时间与资源管理约定" },
-        { "topic": "project-structure", "rulePath": "backend/java/general/project-structure.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts"], "description": "Java 项目包结构、依赖方向与模块边界约定" },
-        { "topic": "error-handling", "rulePath": "backend/java/general/error-handling.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Java 异常分类、转换、传播与错误语义约定" },
-        { "topic": "concurrency", "rulePath": "backend/java/general/concurrency.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Java 共享状态、线程池、异步任务与取消约定" },
-        { "topic": "testing", "rulePath": "backend/java/general/testing.md", "globs": ["**/src/test/java/**/*.java", "**/src/test/resources/**/*", "**/src/main/java/**/*.java"], "description": "Java 单元、集成、契约和回归测试约定" },
-        { "topic": "engineering-quality", "rulePath": "backend/java/general/engineering-quality.md", "globs": ["**/src/**/*.java", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts", "**/gradle/**/*", "**/.mvn/**/*"], "description": "Java 构建、依赖、静态检查与工程治理约定" }
+        {
+          "topic": "language",
+          "rulePath": "backend/java/general/language.md",
+          "globs": ["**/src/main/java/**/*.java"],
+          "description": "Java 17/21 命名、Record/Sealed 类型、空值、集合、时间与资源管理约定"
+        },
+        {
+          "topic": "project-structure",
+          "rulePath": "backend/java/general/project-structure.md",
+          "globs": ["**/pom.xml", "**/build.gradle", "**/build.gradle.kts", "**/settings.gradle", "**/settings.gradle.kts", "**/src/main/java/**/*Application.java", "**/src/main/java/**/package-info.java"],
+          "description": "Java 项目包结构、依赖方向与模块边界约定"
+        },
+        {
+          "topic": "error-handling",
+          "rulePath": "backend/java/general/error-handling.md",
+          "globs": ["**/src/main/java/**/*Exception*.java", "**/src/main/java/**/*Error*.java", "**/src/main/java/**/*Advice*.java", "**/src/main/java/**/*Service*.java", "**/src/main/java/**/*Controller.java"],
+          "description": "Java 异常分类、转换、传播与错误语义约定"
+        },
+        {
+          "topic": "concurrency",
+          "rulePath": "backend/java/general/concurrency.md",
+          "globs": ["**/src/main/java/**/*Async*.java", "**/src/main/java/**/*Executor*.java", "**/src/main/java/**/*Thread*.java", "**/src/main/java/**/*Task*.java", "**/src/main/java/**/*Job*.java", "**/src/main/java/**/*Scheduler*.java", "**/src/main/java/**/*Worker*.java", "**/src/main/java/**/*Service*.java"],
+          "description": "Java 平台线程池、虚拟线程（JDK 21+）、异步任务与取消约定"
+        },
+        {
+          "topic": "testing",
+          "rulePath": "backend/java/general/testing.md",
+          "globs": ["**/src/test/java/**/*.java", "**/src/integrationTest/java/**/*.java", "**/src/it/java/**/*.java", "**/src/testFixtures/java/**/*.java", "**/src/test/resources/**/*"],
+          "description": "Java 单元、集成、契约和回归测试约定"
+        },
+        {
+          "topic": "engineering-quality",
+          "rulePath": "backend/java/general/engineering-quality.md",
+          "globs": ["**/pom.xml", "**/build.gradle", "**/build.gradle.kts", "**/settings.gradle", "**/settings.gradle.kts", "**/gradle/**/*", "**/.mvn/**/*"],
+          "description": "Java 构建、依赖、静态检查与工程治理约定"
+        }
       ],
-      "requires": [], "conflicts": [], "overlaps": [], "description": "Java 语言、项目结构、异常、并发、测试和工程质量约定"
+      "requires": [],
+      "conflicts": [],
+      "overlaps": [],
+      "description": "Java 语言、项目结构、异常、并发、测试和工程质量约定"
     },
     {
-      "id": "backend.java.spring-boot", "version": "1.2.0", "status": "stable",
+      "id": "backend.java.spring-boot",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "framework", "rulePath": "backend/java/spring-boot/framework.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*"], "description": "Spring Boot 分层、构造器注入、启动和框架边界约定" },
-        { "topic": "web-api", "rulePath": "backend/java/spring-boot/web-api.md", "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Resource.java", "**/src/main/java/**/*Request.java", "**/src/main/java/**/*Response.java", "**/src/main/java/**/*DTO.java", "**/src/main/java/**/*VO.java", "**/src/main/java/**/*Cmd.java", "**/src/main/java/**/*Query.java"], "description": "Spring MVC REST 资源、HTTP 语义、分页和幂等约定" },
-        { "topic": "configuration", "rulePath": "backend/java/spring-boot/configuration.md", "globs": ["**/src/main/java/**/*Properties.java", "**/src/main/java/**/*Configuration.java", "**/src/main/resources/**/*"], "description": "Spring Boot 类型安全配置、环境差异和密钥管理约定" },
-        { "topic": "validation-errors", "rulePath": "backend/java/spring-boot/validation-errors.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Spring Boot 边界校验、领域不变式和统一错误模型约定" },
-        { "topic": "transactions", "rulePath": "backend/java/spring-boot/transactions.md", "globs": ["**/src/main/java/**/*Service.java", "**/src/main/java/**/*ServiceImpl.java", "**/src/main/java/**/*ApplicationService.java", "**/src/main/java/**/*UseCase.java", "**/src/main/java/**/*CommandHandler.java", "**/src/main/java/**/*Facade.java", "**/src/test/java/**/*.java"], "description": "Spring 事务边界、传播、回滚、隔离和事件约定" },
-        { "topic": "resilience", "rulePath": "backend/java/spring-boot/resilience.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*"], "description": "Spring Boot 超时、重试、熔断、隔离、降级和优雅停机约定" },
-        { "topic": "observability", "rulePath": "backend/java/spring-boot/observability.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*"], "description": "Spring Boot 日志、指标、追踪、健康检查和告警约定" },
-        { "topic": "testing", "rulePath": "backend/java/spring-boot/testing.md", "globs": ["**/src/test/java/**/*.java", "**/src/test/resources/**/*", "**/src/main/java/**/*.java"], "description": "Spring Boot slice、上下文、HTTP、安全和真实依赖测试约定" }
+        {
+          "topic": "framework",
+          "rulePath": "backend/java/spring-boot/framework.md",
+          "globs": ["**/src/main/java/**/*Application.java", "**/src/main/java/**/*Config.java", "**/src/main/java/**/*Configuration.java", "**/src/main/java/**/*Service*.java", "**/src/main/java/**/*Controller.java"],
+          "description": "Spring Boot 分层、构造器注入、启动和框架边界约定"
+        },
+        {
+          "topic": "web-api",
+          "rulePath": "backend/java/spring-boot/web-api.md",
+          "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Resource.java", "**/src/main/java/**/*Api.java", "**/src/main/java/**/*Request.java", "**/src/main/java/**/*Response.java", "**/src/main/java/**/*DTO.java", "**/src/main/java/**/*Dto.java", "**/src/main/java/**/*VO.java", "**/src/main/java/**/*Vo.java", "**/src/main/java/**/*Cmd.java", "**/src/main/java/**/*Command.java", "**/src/main/java/**/*Query.java"],
+          "description": "Spring MVC REST 资源、HTTP 语义、响应契约、分页和幂等约定"
+        },
+        {
+          "topic": "configuration",
+          "rulePath": "backend/java/spring-boot/configuration.md",
+          "globs": ["**/src/main/java/**/*Properties.java", "**/src/main/java/**/*Config.java", "**/src/main/java/**/*Configuration.java", "**/application*.yml", "**/application*.yaml", "**/application*.properties", "**/bootstrap*.yml", "**/bootstrap*.yaml"],
+          "description": "Spring Boot 类型安全配置、环境差异和密钥管理约定"
+        },
+        {
+          "topic": "validation-errors",
+          "rulePath": "backend/java/spring-boot/validation-errors.md",
+          "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Advice*.java", "**/src/main/java/**/*ExceptionHandler*.java", "**/src/main/java/**/*Request.java", "**/src/main/java/**/*Cmd.java", "**/src/main/java/**/*Command.java", "**/src/main/java/**/*DTO.java", "**/src/main/java/**/*Dto.java"],
+          "description": "Spring Boot 边界校验、领域不变式和统一错误模型约定"
+        },
+        {
+          "topic": "transactions",
+          "rulePath": "backend/java/spring-boot/transactions.md",
+          "globs": ["**/src/main/java/**/*Service.java", "**/src/main/java/**/*ServiceImpl.java", "**/src/main/java/**/*ApplicationService.java", "**/src/main/java/**/*UseCase.java", "**/src/main/java/**/*CommandHandler.java", "**/src/main/java/**/*Facade.java", "**/src/main/java/**/*Manager.java", "**/src/main/java/**/*Listener.java"],
+          "description": "Spring 事务边界、传播、回滚、隔离和事务后事件约定"
+        },
+        {
+          "topic": "resilience",
+          "rulePath": "backend/java/spring-boot/resilience.md",
+          "globs": ["**/src/main/java/**/*Client*.java", "**/src/main/java/**/*Gateway*.java", "**/src/main/java/**/*Adapter*.java", "**/src/main/java/**/*Remote*.java", "**/src/main/java/**/*Feign*.java", "**/src/main/java/**/*Config.java", "**/application*.yml", "**/application*.yaml"],
+          "description": "Spring Boot 超时、重试、熔断、隔离、降级和优雅停机约定"
+        },
+        {
+          "topic": "observability",
+          "rulePath": "backend/java/spring-boot/observability.md",
+          "globs": ["**/src/main/java/**/*Aspect*.java", "**/src/main/java/**/*Filter*.java", "**/src/main/java/**/*Interceptor*.java", "**/src/main/java/**/*Metrics*.java", "**/src/main/java/**/*Health*.java", "**/logback*.xml", "**/log4j2*.xml", "**/application*.yml", "**/application*.yaml"],
+          "description": "Spring Boot 日志、低基数指标、追踪与健康检查约定"
+        },
+        {
+          "topic": "testing",
+          "rulePath": "backend/java/spring-boot/testing.md",
+          "globs": ["**/src/test/java/**/*.java", "**/src/integrationTest/java/**/*.java", "**/src/it/java/**/*.java", "**/src/test/resources/**/*"],
+          "description": "Spring Boot slice、上下文、HTTP、安全和真实依赖测试约定"
+        }
       ],
-      "requires": ["backend.java"], "conflicts": [], "overlaps": [], "description": "Spring Boot 分层、API、配置、事务、韧性、可观测性和测试约定"
+      "requires": ["backend.java"],
+      "conflicts": [],
+      "overlaps": [],
+      "description": "Spring Boot 分层、API、配置、事务、韧性、可观测性和测试约定"
     },
     {
-      "id": "backend.java.mybatis", "version": "1.2.0", "status": "stable",
+      "id": "backend.java.mybatis",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "data-access", "rulePath": "backend/java/mybatis/data-access.md", "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/resources/**/*Mapper.xml"], "description": "MyBatis Mapper、结果映射、DTO 和数据边界约定" },
-        { "topic": "dynamic-sql", "rulePath": "backend/java/mybatis/dynamic-sql.md", "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/resources/**/*Mapper.xml"], "description": "MyBatis 参数绑定、动态 SQL 和租户条件安全约定" },
-        { "topic": "performance", "rulePath": "backend/java/mybatis/performance.md", "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/resources/**/*Mapper.xml", "**/src/test/java/**/*.java"], "description": "MyBatis 分页、批量、N+1、索引、执行计划和方言测试约定" }
+        {
+          "topic": "data-access",
+          "rulePath": "backend/java/mybatis/data-access.md",
+          "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/java/**/*Dao.java", "**/src/main/java/**/*DAO.java", "**/src/main/java/**/*TypeHandler*.java", "**/src/main/resources/**/*Mapper.xml", "**/src/main/resources/**/mapper/**/*.xml"],
+          "description": "MyBatis Mapper、TypeHandler、结果映射、DTO 和数据边界约定"
+        },
+        {
+          "topic": "dynamic-sql",
+          "rulePath": "backend/java/mybatis/dynamic-sql.md",
+          "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/java/**/*Dao.java", "**/src/main/java/**/*DAO.java", "**/src/main/resources/**/*Mapper.xml", "**/src/main/resources/**/mapper/**/*.xml"],
+          "description": "MyBatis 参数绑定、动态 SQL 和租户条件安全约定"
+        },
+        {
+          "topic": "performance",
+          "rulePath": "backend/java/mybatis/performance.md",
+          "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/java/**/*Dao.java", "**/src/main/resources/**/*Mapper.xml", "**/src/main/resources/**/mapper/**/*.xml"],
+          "description": "MyBatis 分页、批量重写参数、N+1、索引与执行计划约定"
+        }
       ],
-      "requires": ["backend.java"], "conflicts": [], "overlaps": [], "description": "MyBatis Mapper、动态 SQL、事务和查询性能约定"
+      "requires": ["backend.java"],
+      "conflicts": [],
+      "overlaps": [],
+      "description": "MyBatis Mapper、动态 SQL、事务和查询性能约定"
     },
     {
-      "id": "backend.java.mybatis-plus", "version": "1.2.0", "status": "stable",
+      "id": "backend.java.mybatis-plus",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "data-access", "rulePath": "backend/java/mybatis-plus/data-access.md", "globs": ["**/src/main/java/**/*.java"], "description": "MyBatis-Plus CRUD、实体、DTO、Wrapper 和自定义 Mapper 边界" },
-        { "topic": "write-safety", "rulePath": "backend/java/mybatis-plus/write-safety.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "MyBatis-Plus 更新条件、影响行数、逻辑删除唯一索引和乐观锁约定" },
-        { "topic": "plugins-governance", "rulePath": "backend/java/mybatis-plus/plugins-governance.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*"], "description": "MyBatis-Plus 插件顺序、租户、动态表名、分页和自动填充约定" }
+        {
+          "topic": "data-access",
+          "rulePath": "backend/java/mybatis-plus/data-access.md",
+          "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/java/**/*Dao.java", "**/src/main/java/**/*Entity.java", "**/src/main/java/**/*DO.java", "**/src/main/java/**/*PO.java", "**/src/main/java/**/*Repository*.java"],
+          "description": "MyBatis-Plus CRUD、实体、DTO、Wrapper 和自定义 Mapper 边界"
+        },
+        {
+          "topic": "write-safety",
+          "rulePath": "backend/java/mybatis-plus/write-safety.md",
+          "globs": ["**/src/main/java/**/*Mapper.java", "**/src/main/java/**/*Entity.java", "**/src/main/java/**/*DO.java", "**/src/main/java/**/*PO.java", "**/src/main/java/**/*Service*.java", "**/src/main/java/**/*Repository*.java"],
+          "description": "MyBatis-Plus 更新条件、影响行数、逻辑删除唯一索引和乐观锁约定"
+        },
+        {
+          "topic": "plugins-governance",
+          "rulePath": "backend/java/mybatis-plus/plugins-governance.md",
+          "globs": ["**/src/main/java/**/*Config.java", "**/src/main/java/**/*Configuration.java", "**/src/main/java/**/*MetaObjectHandler*.java", "**/src/main/java/**/*Interceptor*.java", "**/application*.yml", "**/application*.yaml"],
+          "description": "MyBatis-Plus 插件顺序、多租户空条件防护、动态表名、分页和自动填充约定"
+        }
       ],
-      "requires": ["backend.java.mybatis"], "conflicts": [], "overlaps": ["backend.java.mybatis"], "description": "MyBatis-Plus CRUD、写安全和插件治理约定"
+      "requires": ["backend.java.mybatis"],
+      "conflicts": [],
+      "overlaps": ["backend.java.mybatis"],
+      "description": "MyBatis-Plus CRUD、写安全和插件治理约定"
     },
     {
       "id": "backend.java.redis",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "stable",
       "rulePath": "backend/java/redis/spring-data-redis.md",
-      "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*", "**/src/test/java/**/*.java"],
+      "globs": ["**/src/main/java/**/*Redis*.java", "**/src/main/java/**/*Cache*.java", "**/src/main/java/**/redis/**/*.java", "**/src/main/java/**/cache/**/*.java", "**/application*.yml", "**/application*.yaml"],
       "requires": ["backend.java", "backend.redis"],
       "conflicts": [],
       "overlaps": [],
-      "description": "Java Spring Data Redis 客户端、RedisTemplate、CacheManager 与序列化类型安全约定"
+      "description": "Java Spring Data Redis 3.x 客户端、RedisTemplate、CacheManager 与序列化类型安全约定"
     },
     {
-      "id": "backend.java.redisson", "version": "1.2.0", "status": "stable",
+      "id": "backend.java.redisson",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "coordination", "rulePath": "backend/java/redisson/coordination.md", "globs": ["**/src/main/java/**/*.java"], "description": "Redisson 分布式锁、所有权、租约、fencing 和临界区约定" },
-        { "topic": "primitives", "rulePath": "backend/java/redisson/primitives.md", "globs": ["**/src/main/java/**/*.java"], "description": "Redisson 信号量、限流器、门闩、原子操作与锁选型约定" },
-        { "topic": "reliability", "rulePath": "backend/java/redisson/reliability.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*", "**/src/test/java/**/*.java"], "description": "Redisson 故障转移、线程模型、竞争、超时和可观测性约定" }
+        {
+          "topic": "coordination",
+          "rulePath": "backend/java/redisson/coordination.md",
+          "globs": ["**/src/main/java/**/*Lock*.java", "**/src/main/java/**/*Redisson*.java", "**/src/main/java/**/redis/**/*.java", "**/src/main/java/**/lock/**/*.java", "**/src/main/java/**/*Service*.java"],
+          "description": "Redisson 分布式锁、Watchdog 续期边界、所有权、fencing 和临界区约定"
+        },
+        {
+          "topic": "primitives",
+          "rulePath": "backend/java/redisson/primitives.md",
+          "globs": ["**/src/main/java/**/*Redisson*.java", "**/src/main/java/**/*RateLimit*.java", "**/src/main/java/**/*Semaphore*.java", "**/src/main/java/**/redis/**/*.java"],
+          "description": "Redisson 信号量、限流器、门闩、原子操作与锁选型约定"
+        },
+        {
+          "topic": "reliability",
+          "rulePath": "backend/java/redisson/reliability.md",
+          "globs": ["**/src/main/java/**/*Redisson*.java", "**/src/main/java/**/*Lock*.java", "**/application*.yml", "**/application*.yaml", "**/redisson*.yml", "**/redisson*.yaml"],
+          "description": "Redisson 故障转移、线程模型、竞争、超时和可观测性约定"
+        }
       ],
-      "requires": ["backend.java.redis"], "conflicts": [], "overlaps": [], "description": "Redisson 分布式锁、协调原语和可靠性约定"
+      "requires": ["backend.java.redis"],
+      "conflicts": [],
+      "overlaps": [],
+      "description": "Redisson 分布式锁、协调原语和可靠性约定"
     },
     {
-      "id": "backend.java.spring-security", "version": "1.2.0", "status": "stable",
+      "id": "backend.java.spring-security",
+      "version": "1.3.0",
+      "status": "stable",
       "rules": [
-        { "topic": "security", "rulePath": "backend/java/spring-security/security.md", "globs": ["**/src/main/java/**/*Security*.java", "**/src/main/resources/**/*"], "description": "Spring Security 默认拒绝、过滤链、公开端点和安全边界约定" },
-        { "topic": "authentication-session", "rulePath": "backend/java/spring-security/authentication-session.md", "globs": ["**/src/main/java/**/*.java", "**/src/main/resources/**/*"], "description": "Spring Security 密码、token、session、密钥轮换和会话生命周期约定" },
-        { "topic": "authorization", "rulePath": "backend/java/spring-security/authorization.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Spring Security 最小权限、方法级、对象级和租户授权约定" },
-        { "topic": "web-protection", "rulePath": "backend/java/spring-security/web-protection.md", "globs": ["**/src/main/java/**/*Security*.java", "**/src/main/resources/**/*", "**/src/test/java/**/*.java"], "description": "Spring Security CSRF、CORS、Cookie、安全头和请求防护约定" },
-        { "topic": "audit-testing", "rulePath": "backend/java/spring-security/audit-testing.md", "globs": ["**/src/main/java/**/*.java", "**/src/test/java/**/*.java"], "description": "Spring Security 安全审计、脱敏、异常检测和授权测试约定" }
+        {
+          "topic": "security",
+          "rulePath": "backend/java/spring-security/security.md",
+          "globs": ["**/src/main/java/**/*Security*.java", "**/src/main/java/**/*Auth*Config*.java", "**/src/main/java/**/*FilterChain*.java", "**/application*.yml", "**/application*.yaml"],
+          "description": "Spring Security 6 默认拒绝、过滤链、公开端点和安全边界约定"
+        },
+        {
+          "topic": "authentication-session",
+          "rulePath": "backend/java/spring-security/authentication-session.md",
+          "globs": ["**/src/main/java/**/*Security*.java", "**/src/main/java/**/*Auth*.java", "**/src/main/java/**/*Login*.java", "**/src/main/java/**/*Token*.java", "**/src/main/java/**/*Jwt*.java", "**/src/main/java/**/*Session*.java", "**/src/main/java/**/*Filter.java"],
+          "description": "Spring Security 密码、token、session 高熵、密钥轮换和会话生命周期约定"
+        },
+        {
+          "topic": "authorization",
+          "rulePath": "backend/java/spring-security/authorization.md",
+          "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Service*.java", "**/src/main/java/**/*Security*.java", "**/src/main/java/**/*Permission*.java", "**/src/main/java/**/*Access*.java"],
+          "description": "Spring Security @EnableMethodSecurity、最小权限、对象级和租户隔离授权约定"
+        },
+        {
+          "topic": "web-protection",
+          "rulePath": "backend/java/spring-security/web-protection.md",
+          "globs": ["**/src/main/java/**/*Security*.java", "**/src/main/java/**/*Cors*.java", "**/src/main/java/**/*Csrf*.java", "**/src/main/java/**/*Web*Config*.java", "**/application*.yml", "**/application*.yaml"],
+          "description": "Spring Security 6 CSRF、CORS、Cookie、安全头和请求防护约定"
+        },
+        {
+          "topic": "audit-testing",
+          "rulePath": "backend/java/spring-security/audit-testing.md",
+          "globs": ["**/src/main/java/**/*Audit*.java", "**/src/main/java/**/*Security*.java", "**/src/test/java/**/*Security*.java", "**/src/test/java/**/*Auth*.java", "**/src/test/java/**/*Controller*Test.java"],
+          "description": "Spring Security 安全审计、脱敏、403/404 策略和授权测试约定"
+        }
       ],
-      "requires": ["backend.java.spring-boot"], "conflicts": [], "overlaps": [], "description": "Spring Security 认证、会话、授权、Web 防护、审计和测试约定"
+      "requires": ["backend.java.spring-boot"],
+      "conflicts": [],
+      "overlaps": [],
+      "description": "Spring Security 认证、会话、授权、Web 防护、审计和测试约定"
     },
     {
       "id": "backend.java.openapi",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "status": "stable",
       "rulePath": "backend/java/openapi/springdoc.md",
-      "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Api.java", "**/src/main/java/**/*DTO.java", "**/src/main/java/**/*VO.java", "**/src/main/java/**/*Request.java", "**/src/main/java/**/*Response.java", "**/src/main/resources/**/*.{yaml,yml,json}"],
+      "globs": ["**/src/main/java/**/*Controller.java", "**/src/main/java/**/*Resource.java", "**/src/main/java/**/*Api.java", "**/src/main/java/**/*OpenApi*.java", "**/src/main/java/**/*Swagger*.java", "**/src/main/java/**/*Doc*Config*.java", "**/src/main/java/**/*DTO.java", "**/src/main/java/**/*Dto.java", "**/src/main/java/**/*VO.java", "**/src/main/java/**/*Vo.java", "**/src/main/java/**/*Request.java", "**/src/main/java/**/*Response.java", "**/src/main/java/**/*Cmd.java", "**/src/main/java/**/*Command.java", "**/src/main/java/**/*Query.java", "**/application*.yml", "**/application*.yaml"],
       "requires": ["backend.java.spring-boot", "backend.openapi"],
       "conflicts": [],
       "overlaps": [],

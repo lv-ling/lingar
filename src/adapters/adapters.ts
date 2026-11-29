@@ -100,7 +100,7 @@ function renderClaude(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
     kind: 'managed-block',
     owners: ['claude'],
     sources: ['routing@1'],
-    content: managedBlock('Claude Code', rules, scope),
+    content: managedBlock('Claude Code', rules, scope, scope === 'global' ? '~/.claude/rules/rulecast/' : '.claude/rules/rulecast/'),
   })
   return files
 }
@@ -136,7 +136,7 @@ function renderCopilot(rules: RuleSource[], scope: RuleScope): CandidateFile[] {
     kind: 'managed-block',
     owners: ['vscode'],
     sources: ['routing@1'],
-    content: managedBlock('GitHub Copilot', rules, scope),
+    content: managedBlock('GitHub Copilot', rules, scope, scope === 'global' ? '~/.copilot/instructions/' : '.github/instructions/'),
   })
   return files
 }
@@ -217,14 +217,23 @@ function renderGlobalQoderAgentsBlock(rules: RuleSource[]): CandidateFile {
   return { path: '.qoder/AGENTS.md', kind: 'managed-block', owners: ['qoder'], sources: rules.map((rule) => rule.source), content: lines.join('\n') }
 }
 
-function managedBlock(target: string, rules: RuleSource[], scope: RuleScope = 'project'): string {
+function managedBlock(target: string, rules: RuleSource[], scope: RuleScope = 'project', detailDirectory?: string): string {
   const summary = scope === 'global'
     ? '以下内容由 RuleCast 管理；全局自定义规则优先于同主题官方规则。'
     : '以下内容由 RuleCast 管理；项目自定义规则优先于同主题官方规则。'
-  const lines = [START, `# RuleCast 路由（${target}）`, '', summary, '']
-  for (const rule of rules) {
-    lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
-    lines.push(`来源：${rule.source}`, '')
+  const lines = [START, `# RuleCast 路由（${target}）`, '', summary]
+  if (detailDirectory !== undefined) {
+    lines.push('', `已启用 ${rules.length} 份聚焦规则，详细正文位于 \`${detailDirectory}\` 并按文件作用域自动挂载：`, '')
+    for (const rule of rules) {
+      lines.push(`- ${rule.title}（\`${rule.source}\`）`)
+    }
+    lines.push('')
+  } else {
+    lines.push('')
+    for (const rule of rules) {
+      lines.push(`## ${rule.title}`, '', `适用：${rule.globs.join(', ')}`, '')
+      lines.push(`来源：${rule.source}`, '')
+    }
   }
   lines.push(END, '')
   return lines.join('\n')

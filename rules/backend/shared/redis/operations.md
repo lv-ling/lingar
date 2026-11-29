@@ -2,40 +2,28 @@
 
 ## 适用范围
 
-适用于内存、淘汰、热点/大 key、集群、超时、连接池、批量和原子操作。
+适用于内存水位淘汰、大 Key/热 Key 治理、渐进遍历、Lua 原子边界与集群分片。
 
-## 容量与命令
+## 容量、命令与集群约束
 
-- 定义内存预算、水位、淘汰策略和容量增长告警，不得在无预警的默认策略下依赖关键数据永不被淘汰。
-- 字符串、集合、列表、stream 等均有单 key 大小和元素数上限，大 key 删除/迁移采用不阻塞策略。
-- 生产遍历使用 SCAN 类渐进方式且有时间/数量上限，禁止在业务路径使用 KEYS 或无界全库脚本。
-- pipeline/batch 只减少往返，不自动提供原子性；需原子的多步骤使用单命令、条件操作或经审查 Lua。
-- Lua 脚本输入和复杂度有界，不执行长循环、全库遍历或不可控大返回。
-- 集群多 key 操作必须验证 slot 约束；hash tag 只在需要共位且不造成热点时使用。
-
-## 连接与观测
-
-- 客户端设置有限连接/命令超时、有界连接池和明确饱和策略，不在业务层无限重连。
-- 观测命中率、延迟、超时、错误、连接池、内存、淘汰、过期、热 key 和大 key，标签不含具体 key。
-- 测试覆盖不可用、超时、部分失败、内存压力、淘汰和集群故障，不只使用内存 Map 替身。
+- 配置内存上限告警与匹配的淘汰策略（纯缓存用 `allkeys-lru`/`allkeys-lfu`，不可丢协调状态禁止混用无差别淘汰实例）。
+- 限制单 Key 体积与集合元素上限（如 String `<= 10KB`、集合元素 `<= 5000`）；删除大 Key 或批量清理使用非阻塞 `UNLINK` 替代 `DEL`。
+- 严禁在线执行 `KEYS`、`FLUSHALL` 或无界全量 `HGETALL`/`SMEMBERS`；遍历一律使用带批次与耗时上限的 `SCAN`/`HSCAN`/`SSCAN`/`ZSCAN`。
+- Pipeline 仅省往返、不保证原子性；多步原子操作使用条件命令或短小确定性 Lua（脚本操作的 Key 必须全部显式传入 `KEYS`）。
+- Cluster 多 Key 命令与 Lua 须共属同一哈希槽，仅在确需共位且无单分片热点风险时使用 `{hash_tag}`；指标标签禁止包含具体业务 Key。
 
 ## 正确示例
 
-```text
-bounded SCAN -> bounded batch -> UNLINK -> record duration and affected keys
+```redis
+SCAN 0 MATCH orders:summary:v1:t_8f3a:* COUNT 200
+UNLINK orders:summary:v1:t_8f3a:ord_101 orders:summary:v1:t_8f3a:ord_102
 ```
 
 ## 反例
 
-```text
-KEYS user:* | delete every returned key synchronously
+```redis
+KEYS orders:*
+DEL orders:1 orders:2 ... orders:500000
 ```
 
-该反例执行全库阻塞遍历与同步大量删除，会破坏服务延迟和可用性。
-
-## 自检清单
-
-- [ ] 内存、淘汰、单 key 大小和元素数是否有上限？
-- [ ] 遍历、批量、Lua 和多 key 操作是否有界且集群安全？
-- [ ] 超时、连接池和饱和策略是否经过容量验证？
-- [ ] Redis 故障与容量指标是否可观测可告警？
+该反例全库阻塞扫描并同步删除海量 Key，会卡死单线程事件循环并触发主从误切换。

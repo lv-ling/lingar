@@ -2,42 +2,32 @@
 
 ## 适用范围
 
-适用于 Spring MVC REST 端点、请求/响应 DTO、HTTP 语义、分页、文件与幂等。OpenAPI 文档细节由 OpenAPI 模块负责。
+适用于 Spring MVC 路由语义、响应包装兼容、有界分页、写幂等与文件上传下载。
 
-## 资源与契约
+## 路由、响应包装与幂等边界
 
-- URL 表达资源和层级，HTTP method 表达操作；禁止 `/getUser`、`/doDelete` 等 RPC 式路径泛化。
-- GET/HEAD 不产生业务写副作用；PUT/DELETE 等幂等语义与实现一致。
-- path、query、header 和 body 分别建模；不直接暴露数据库实体、懒加载对象或框架页对象。
-- 状态码必须与结果语义一致，不得所有响应均返回 200 再靠 body code 表示失败。
-- 响应中的时间、枚举、金额、精度和可空语义必须稳定。
-
-## 分页、幂等与文件
-
-- 列表默认有界，分页上限、稳定排序和翻页标识必须明确；禁止无上限全量返回。
-- 可能被重复提交的关键写操作使用服务端幂等键/业务唯一性，UI 防抖不能替代幂等。
-- 幂等记录绑定身份、操作与请求摘要，重用同一 key 但 payload 不同必须拒绝。
-- 上传限制类型、大小、数量和解压后资源；下载文件名和 Content-Type 不盲信用户输入。
+- URL 用名词复数表达资源，HTTP 方法对齐操作语义（`GET` 无写副作用，`PUT`/`DELETE` 幂等），禁止 `/getUser`、`/doDelete` 等 RPC 路径。
+- **尊重既有响应包装约定**：新项目推荐直接返回 `ResponseEntity<OrderResponse>` 搭配标准 HTTP 状态码；存量项目若统一使用 `Result<T>` / `R<T>` 包装，须保持全库一致不混用，但 `401`/`403`/`429`/`5xx` 仍须保留真实 HTTP 状态码。
+- 列表查询强制限制单页上限与排序字段白名单；关键写接口实施服务端幂等（`Idempotency-Key` 绑定身份与请求摘要，同 Key 篡改载荷拒绝）。
+- 上传限制大小、真实文件头与数量；下载清洗 `Content-Disposition` 文件名并防路径穿越（`..`）。
 
 ## 正确示例
 
 ```java
-@PostMapping("/orders")
-ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request,
-                                     @RequestHeader("Idempotency-Key") String key) { ... }
+@PostMapping("/api/v1/orders")
+public ResponseEntity<OrderResponse> create(
+        @Valid @RequestBody CreateOrderRequest req,
+        @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String idemKey,
+        @AuthenticationPrincipal UserPrincipal actor) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(service.createIdempotent(actor, idemKey, req));
+}
 ```
 
 ## 反例
 
 ```java
-@GetMapping("/deleteOrder") ApiResult delete(Long id) { service.delete(id); return ok(); }
+@GetMapping("/deleteOrder")
+public OrderEntity delete(Long id) { return service.deleteAndReturnEntity(id); }
 ```
 
-该反例用安全方法执行删除，资源建模与 HTTP 语义均不正确。
-
-## 自检清单
-
-- [ ] URL、method、状态码和 DTO 是否表达一致契约？
-- [ ] 列表、排序、上传和下载是否有资源上限？
-- [ ] 关键写操作是否能抵抗重试与并发重复？
-- [ ] 是否避免暴露持久化和框架类型？
+该反例用安全只读方法 `GET` 执行删除副作用，并直接暴露数据库持久化实体。

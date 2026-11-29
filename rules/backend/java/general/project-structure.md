@@ -2,42 +2,26 @@
 
 ## 适用范围
 
-适用于 Java 包结构、构建模块、领域边界和依赖方向。新增结构前先识别项目现有一致规则，不在业务变更中顺带重排无关包。
+适用于包分层、多模块依赖方向与模型隔离；存量仓库优先遵循既有结构，不在业务需求中顺带重排无关目录。
 
-## 边界与职责
+## 分层风格与依赖边界
 
-- 优先按业务域或可独立演进的能力组织，再在域内区分 API、应用、领域和基础设施。
-- 依赖指向更稳定的业务抽象；领域代码不得依赖 Controller、Mapper XML、Spring 容器或传输 DTO。
-- 模块只通过显式公开 API 协作；禁止跨模块引用 `internal`、`impl` 或数据访问实现。
-- Controller 处理协议，Application Service 编排用例，领域对象保持不变式，Repository/Mapper 处理持久化。
-- Entity、传输 DTO、命令/查询对象和读模型不得因字段相似而复用同一类。
-- `common`、`util` 和 `base` 只保留稳定、无业务归属的能力，不得成为无法归类代码的堆放区。
-
-## 模块与生成代码
-
-- 只有具备独立发布、依赖或编译边界时才拆分构建模块，不为目录整齐创建空模块。
-- 禁止环形模块依赖；需双向协作时抽取稳定契约或使用事件。
-- 生成代码与手写代码分区，可重现且不手工修改；生成器输入和版本必须受控。
+- **尊重既有架构约定**：标准 CRUD 服务可采用 `controller -> service -> mapper` 三层结构，复杂领域可采用 `{api,application,domain,infrastructure}` 分层；同一服务内保持统一、单向无环。
+- Controller 仅管协议转换，Service 编排用例与事务，Mapper/Repository 负责持久化；业务逻辑严禁反向依赖 Controller、Servlet API 或外部传输 DTO。
+- 持久化 `Entity`、公开 `DTO` 与领域对象职责分离，禁止将数据库表实体直接暴露为接口契约。
+- `common`/`util` 仅放零业务语义的纯工具，禁止堆放跨领域业务逻辑；多模块禁止循环依赖，生成代码独立目录且禁止手改。
 
 ## 正确示例
 
 ```text
-com.example.order/{api,application,domain,infrastructure}
+# 方案 A（标准三层）：com.example.order/{controller,service,mapper,model/{dto,entity}}
+# 方案 B（领域分层）：com.example.order/{api,application,domain,infrastructure}
 ```
-
-四个边界各有职责，基础设施实现领域声明的契约。
 
 ## 反例
 
 ```text
-controller -> service -> common.OrderUtil -> mapper -> controller.dto
+controller.dto.OrderReq <- mapper.OrderMapper <- util.OrderBizHelper <- service.OrderService
 ```
 
-该结构形成反向依赖，把业务放入无归属工具类，并使持久化层依赖传输对象。
-
-## 自检清单
-
-- [ ] 包和模块是否具有可说明的业务或技术边界？
-- [ ] 依赖是否指向稳定抽象且无环？
-- [ ] DTO、领域对象和持久化对象是否解耦？
-- [ ] 是否避免无界 `common/util` 和无意义多模块？
+该反例使持久层反向依赖传输 DTO，并将核心业务塞入静态工具类形成循环耦合。

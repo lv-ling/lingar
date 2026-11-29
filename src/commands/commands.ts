@@ -32,6 +32,39 @@ const AGENT_HINTS: Record<Agent, string> = {
   vscode: 'VS Code / GitHub Copilot',
 }
 
+const LANGUAGE_LABELS: Record<string, string> = {
+  typescript: 'TypeScript',
+  javascript: 'JavaScript',
+  java: 'Java',
+  go: 'Go',
+  python: 'Python',
+}
+
+const FRAMEWORK_LABELS: Record<string, string> = {
+  vue: 'Vue 3',
+  react: 'React',
+  nextjs: 'Next.js',
+  nuxt: 'Nuxt',
+  'spring-boot': 'Spring Boot',
+  gin: 'Gin',
+  fastapi: 'FastAPI',
+}
+
+function formatLanguageLabel(language: string): string {
+  return LANGUAGE_LABELS[language] ?? language
+}
+
+function formatFrameworkOptionLabel(domain: 'frontend' | 'backend', language: string, framework: string, isDefault: boolean): string {
+  const langLabel = formatLanguageLabel(language)
+  if (framework === 'none') {
+    return domain === 'frontend'
+      ? `仅 ${langLabel} 基础（不绑定框架）`
+      : `仅 ${langLabel} 语言基线（不绑定框架）`
+  }
+  const fwLabel = FRAMEWORK_LABELS[framework] ?? framework
+  return `${langLabel} + ${fwLabel}${isDefault ? '（推荐）' : ''}`
+}
+
 export interface CommandOptions {
   cwd: string
   global?: boolean | undefined
@@ -107,9 +140,16 @@ async function addCommand(options: CommandOptions): Promise<number> {
     const explicitSet = new Set(explicitModulesFromConfig(config, catalog))
     const resolvedSet = new Set(resolveModules(catalog, [...explicitSet], true).resolved)
     const baseIds = baseModuleIds(catalog)
-    const availableModules = catalog.modules.filter(
-      (module) => module.status === 'stable' && !explicitSet.has(module.id) && !(baseIds.has(module.id) && resolvedSet.has(module.id)),
-    )
+    const availableModules = catalog.modules.filter((module) => {
+      if (module.status !== 'stable') return false
+      if (explicitSet.has(module.id)) return false
+      if (baseIds.has(module.id) && resolvedSet.has(module.id)) return false
+      if (module.conflicts.some((conflictId) => resolvedSet.has(conflictId))) return false
+      if (module.id.startsWith('backend.') && config.domains.backend !== undefined) {
+        if (!isCompatibleBackendLanguage(module.id, config.domains.backend.language, catalog)) return false
+      }
+      return true
+    })
     if (availableModules.length === 0) {
       console.log('所有可用规则模块均已启用。')
       return 0
@@ -474,6 +514,68 @@ function resolveFrameworkOption(options: CommandOptions, optionName: string, dom
   return value
 }
 
+async function promptOrResolveDomainLanguage(
+  enabled: boolean,
+  options: CommandOptions,
+  optionName: string,
+  message: string,
+  domainSpec: CatalogDomainDefinition,
+  input: PromptInputStream,
+  output: PromptOutputStream,
+): Promise<string> {
+  if (!enabled || options.values.has(optionName)) {
+    return resolveLanguageOption(options, optionName, domainSpec)
+  }
+  const languageKeys = Object.keys(domainSpec.languages)
+  if (languageKeys.length <= 1) {
+    return domainSpec.defaultLanguage
+  }
+  const picked = await select<string>({
+    message,
+    options: languageKeys.map((lang) => ({
+      value: lang,
+      label: `${formatLanguageLabel(lang)}${lang === domainSpec.defaultLanguage ? '（推荐）' : ''}`,
+    })),
+    initialValue: domainSpec.defaultLanguage,
+    input,
+    output,
+  })
+  options.values.set(optionName, picked)
+  return picked
+}
+
+async function promptDomainFramework(
+  domain: 'frontend' | 'backend',
+  language: string,
+  domainSpec: CatalogDomainDefinition,
+  message: string,
+  input: PromptInputStream,
+  output: PromptOutputStream,
+): Promise<string> {
+  const langSpec = domainSpec.languages[language]!
+  const frameworkKeys = Object.keys(langSpec.frameworks)
+  if (frameworkKeys.length === 0) return 'none'
+  const defaultFw = domainSpec.defaultFramework !== undefined && langSpec.frameworks[domainSpec.defaultFramework] !== undefined
+    ? domainSpec.defaultFramework
+    : frameworkKeys[0]!
+  return select<string>({
+    message,
+    options: [
+      ...frameworkKeys.map((fw) => ({
+        value: fw,
+        label: formatFrameworkOptionLabel(domain, language, fw, fw === defaultFw),
+      })),
+      {
+        value: 'none',
+        label: formatFrameworkOptionLabel(domain, language, 'none', false),
+      },
+    ],
+    initialValue: defaultFw,
+    input,
+    output,
+  })
+}
+
 function probeAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[] {
   const detected: Agent[] = []
   if (scope === 'global') {
@@ -528,8 +630,6 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
   }
 
   validateFixedOption(options, 'rule-language', 'zh-CN')
-  const frontendLanguage = resolveLanguageOption(options, 'frontend-language', catalog.domains.frontend)
-  const backendLanguage = resolveLanguageOption(options, 'backend-language', catalog.domains.backend)
 
   // Step 1: Scope selection when neither -g/--global nor --cwd was explicitly supplied
   const explicitGlobal = options.global === true || options.flags.has('global')
@@ -557,12 +657,21 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
   }
 
   // Step 2: Domains selection
+  const frontendLangHints = Object.keys(catalog.domains.frontend.languages).map(formatLanguageLabel).join('/')
+  const frontendFwHints = Object.keys(catalog.domains.frontend.languages[catalog.domains.frontend.defaultLanguage]?.frameworks ?? {})
+    .map((fw) => FRAMEWORK_LABELS[fw] ?? fw)
+    .join('/')
+  const backendLangHints = Object.keys(catalog.domains.backend.languages).map(formatLanguageLabel).join('/')
+  const backendFwHints = Object.keys(catalog.domains.backend.languages[catalog.domains.backend.defaultLanguage]?.frameworks ?? {})
+    .map((fw) => FRAMEWORK_LABELS[fw] ?? fw)
+    .join('/')
+
   const selectedDomains = await multiselect<'common' | 'frontend' | 'backend'>({
     message: '选择要启用的规则领域',
     options: [
       { value: 'common', label: '通用基线 (common)', hint: '密钥脱敏、外部输入校验、Git 提交规范', selected: true },
-      { value: 'frontend', label: '前端领域 (frontend)', hint: 'TypeScript、Vue 3 生态、请求、样式与交互' },
-      { value: 'backend', label: '后端领域 (backend)', hint: 'Java、Spring Boot、MyBatis(-Plus)、Redis、安全与契约' },
+      { value: 'frontend', label: '前端领域 (frontend)', hint: `${frontendLangHints}${frontendFwHints ? `、${frontendFwHints}` : ''}、请求、样式与交互` },
+      { value: 'backend', label: '后端领域 (backend)', hint: `${backendLangHints}${backendFwHints ? `、${backendFwHints}` : ''}、数据访问、缓存与安全契约` },
     ],
     required: true,
     input,
@@ -572,32 +681,16 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
   const useFrontend = selectedDomains.includes('frontend')
   const useBackend = selectedDomains.includes('backend')
 
-  // Step 3: Language & Framework per selected domain
+  // Step 3: Language & Framework per selected domain (driven by catalog.domains metadata)
+  const frontendLanguage = await promptOrResolveDomainLanguage(useFrontend, options, 'frontend-language', '选择前端语言', catalog.domains.frontend, input, output)
   if (useFrontend && !options.values.has('frontend-framework')) {
-    const pickedFrontendFw = await select<'vue' | 'none'>({
-      message: '选择前端技术栈',
-      options: [
-        { value: 'vue', label: 'TypeScript + Vue 3（推荐）' },
-        { value: 'none', label: '仅 TypeScript 基础（不绑定框架）' },
-      ],
-      initialValue: 'vue',
-      input,
-      output,
-    })
+    const pickedFrontendFw = await promptDomainFramework('frontend', frontendLanguage, catalog.domains.frontend, '选择前端技术栈', input, output)
     options.values.set('frontend-framework', pickedFrontendFw)
   }
 
+  const backendLanguage = await promptOrResolveDomainLanguage(useBackend, options, 'backend-language', '选择后端语言', catalog.domains.backend, input, output)
   if (useBackend && !options.values.has('backend-framework')) {
-    const pickedBackendFw = await select<'spring-boot' | 'none'>({
-      message: '选择后端技术栈',
-      options: [
-        { value: 'spring-boot', label: 'Java + Spring Boot（推荐）' },
-        { value: 'none', label: '仅 Java 语言基线（不绑定框架）' },
-      ],
-      initialValue: 'spring-boot',
-      input,
-      output,
-    })
+    const pickedBackendFw = await promptDomainFramework('backend', backendLanguage, catalog.domains.backend, '选择后端技术栈', input, output)
     options.values.set('backend-framework', pickedBackendFw)
   }
 
@@ -613,14 +706,20 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
     const baseIds = baseModuleIds(catalog)
     const frontendLangSpec = catalog.domains.frontend.languages[frontendLanguage]!
     const activeFrontendFwId = frontendFramework === undefined ? undefined : frontendLangSpec.frameworks[frontendFramework]
+    const activeFrontendFwClosure = activeFrontendFwId === undefined
+      ? new Set<string>()
+      : new Set(resolveModules(catalog, [activeFrontendFwId], true).resolved)
     const disabledFrontendFwIds = new Set(
-      Object.values(frontendLangSpec.frameworks).filter((fwId) => fwId !== activeFrontendFwId),
+      Object.values(frontendLangSpec.frameworks).filter((fwId) => !activeFrontendFwClosure.has(fwId)),
     )
 
     const backendLangSpec = catalog.domains.backend.languages[backendLanguage]!
     const activeBackendFwId = backendFramework === undefined ? undefined : backendLangSpec.frameworks[backendFramework]
+    const activeBackendFwClosure = activeBackendFwId === undefined
+      ? new Set<string>()
+      : new Set(resolveModules(catalog, [activeBackendFwId], true).resolved)
     const disabledBackendFwIds = new Set(
-      Object.values(backendLangSpec.frameworks).filter((fwId) => fwId !== activeBackendFwId),
+      Object.values(backendLangSpec.frameworks).filter((fwId) => !activeBackendFwClosure.has(fwId)),
     )
 
     const moduleOptions: MultiSelectOption<string>[] = []

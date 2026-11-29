@@ -44,11 +44,15 @@ rulecast -v
 全局安装 `@linglab/rulecast` 后，所有命令均直接以 **`rulecast <command>`** 执行：
 
 ```bash
-# 1) 交互式初始化当前项目（在终端按提示选择领域、模块与目标 Agent）
+# 1) 交互式初始化（终端内使用 ↑/↓ 方向键移动、空格键 Space 勾选/取消、a 全选、Enter 确认）
+#    未传 -g 或 --cwd 时可直接选择“当前项目”或“全局用户目录 (~)”
 rulecast init
 
-# 2) 交互式初始化用户级全局规则（写入 ~ 下的各编辑器全局目录）
-rulecast init -g
+# 2) 交互式增删规则模块或目标编辑器（无参数直接打开键盘多选菜单）
+rulecast add
+rulecast remove
+rulecast target add
+rulecast target remove
 
 # 3) 非交互式初始化全栈项目（自动补齐必需依赖并确认写入计划）
 rulecast init --common --frontend --backend \
@@ -112,21 +116,21 @@ RuleCast 提供**项目级（`project`）**与**全局级（`global`）**两种�
 
 | 命令 | 读写性质 | 核心职责 |
 | --- | --- | --- |
-| `rulecast init` | 写入（事务） | 初始化领域、语言/框架、模块选择与目标 Agent，生成配置、manifest 和适配文件 |
-| `rulecast add <module>` | 写入（事务） | 向已初始化配置添加显式模块并增量同步受影响产物 |
-| `rulecast remove <module>` | 写入（事务） | 移除显式模块并清理不再被依赖的受管文件 |
+| `rulecast init` | 写入（事务） | 交互式（`↑/↓` + `Space` + `Enter`）或命令行初始化作用域、领域、语言/框架、模块与目标 Agent |
+| `rulecast add [modules...]` | 写入（事务） | 交互式多选或批量添加显式模块（支持自动补齐依赖与跨领域初始化）并增量同步产物 |
+| `rulecast remove [modules...]` | 写入（事务） | 交互式多选或批量移除显式模块并清理不再被依赖的受管文件 |
 | `rulecast list` | 只读 | 列出全部 24 个官方模块及当前 `enabled` / `available` 状态 |
-| `rulecast target <subcmd>` | 读 / 写 | 查看（`list`）、新增（`add`）、移除（`remove`）或按锁定版本重建（`sync`）目标 Agent |
+| `rulecast target <subcmd>` | 读 / 写 | 查看（`list`）、交互式/批量新增（`add`）、移除（`remove`）或按锁定版本重建（`sync`）目标 Agent |
 | `rulecast diff` | 只读 | 对比期望状态与磁盘实际文件，输出 `ADD/MODIFY/DELETE/SKIP` 计划（适合 CI 漂移门禁） |
 | `rulecast doctor` | 只读 | 全面诊断配置、manifest 版本锁、SHA-256 哈希、自定义规则与文件漂移 |
 | `rulecast update` | 写入（事务） | **唯一**允许升级 `manifest.json` 中官方 `catalog` 版本锁并迁移产物的命令 |
 
 ### 3.1 `rulecast init` — 初始化规则与目标编辑器
 
-支持交互式向导与多种非交互场景（全栈、无框架纯语言基线、Monorepo 子目录作用域、用户全局作用域）：
+支持零门槛键盘交互式向导（`↑/↓` 移动、`Space` 勾选、`a` 全选、`Enter` 确认、`Esc` 取消）与多种非交互场景（全栈、无框架纯语言基线、Monorepo 子目录作用域、用户全局作用域）：
 
 ```bash
-# 交互式初始化（TTY 终端下按提示选择）
+# 交互式初始化（TTY 终端下通过 ↑/↓ + Space + Enter 逐步选择作用域、领域、技术栈、模块与 Agent）
 rulecast init
 rulecast init -g
 
@@ -153,29 +157,39 @@ rulecast init --frontend --frontend-framework none \
 rulecast init -g --common --agents cursor,codex,claude,qoder,vscode --yes
 ```
 
-### 3.2 `rulecast add <module>` — 添加规则模块
+### 3.2 `rulecast add [modules...]` — 添加规则模块
 
-支持传入完整 canonical ID（如 `frontend.axios`、`backend.java.mybatis-plus`）或当前已启用领域下无歧义的短名称（如 `axios`、`security`、`redis`）。`common.*` 模块可在任意配置中直接追加；添加 `frontend.*` 或 `backend.*` 模块要求项目已启用对应领域。
+在 TTY 终端直接运行 `rulecast add`（或 `rulecast add -g`）会打开交互式多选菜单（`↑/↓` 导航、`Space` 勾选、`Enter` 确认）；也可在命令行传入一个或多个模块（支持逗号分隔或空格分隔，可写完整 canonical ID 或无歧义短名称）。在 TTY 交互模式或传入 `--with-deps` 时，会自动补齐必需依赖并在尚未启用 `frontend`/`backend` 领域时按需初始化对应领域。
 
 ```bash
-# 项目级添加模块
-rulecast add common.security --yes
-rulecast add frontend.axios --yes
+# 交互式多选新增模块（TTY 终端使用 ↑/↓ + Space + Enter 勾选）
+rulecast add
+rulecast add -g
 
-# 添加带未启用传递依赖的模块时，非交互模式需显式传入 --with-deps（例如 mybatis-plus 依赖 mybatis）
+# 项目级添加单个或多个模块
+rulecast add common.security --yes
+rulecast add frontend.axios frontend.pinia --with-deps --yes
+
+# 非交互模式下补齐传递依赖或自动启用缺失领域需显式传入 --with-deps
 rulecast add backend.java.mybatis-plus --with-deps --yes
+rulecast add backend.java.redis --with-deps --yes
 
 # 全局级添加模块
 rulecast add -g common.git --yes
 ```
 
-### 3.3 `rulecast remove <module>` — 移除规则模块
+### 3.3 `rulecast remove [modules...]` — 移除规则模块
 
-从配置中移除显式模块，自动清理不再被任何有效模块拥有的规则文件。当前领域的基础语言/框架模块（如 `frontend.typescript`、`frontend.vue`、`backend.java`、`backend.java.spring-boot`）受保护，不可通过 `remove` 删除；若其他已启用模块仍依赖目标模块，命令会拒绝删除以防破坏依赖闭包。
+在 TTY 终端无参数执行 `rulecast remove` 可通过键盘多选菜单一次勾选移除多个已启用的附加模块；也可在命令行传入一个或多个模块名。当前领域的基础语言/框架模块（如 `frontend.typescript`、`frontend.vue`、`backend.java`、`backend.java.spring-boot`）受保护，不可通过 `remove` 删除。
 
 ```bash
-# 项目级移除模块
+# 交互式多选移除已启用模块（TTY 终端使用 ↑/↓ + Space + Enter 勾选）
+rulecast remove
+rulecast remove -g
+
+# 项目级移除单个或多个模块
 rulecast remove frontend.axios --yes
+rulecast remove frontend.axios,frontend.pinia --yes
 
 # 全局级移除模块（若全局仅启用了 common，需至少保留一个已启用模块）
 rulecast remove -g common.git --yes
@@ -202,7 +216,11 @@ rulecast list -g
 rulecast target list
 rulecast target list -g
 
-# 新增目标 Agent（直接复用已有规则配置）
+# 交互式多选增删目标 Agent（TTY 终端下使用 ↑/↓ + Space + Enter）
+rulecast target add
+rulecast target remove
+
+# 命令行直接新增目标 Agent（支持多个，直接复用已有规则配置）
 rulecast target add claude --yes
 rulecast target add -g vscode --yes
 
@@ -288,7 +306,7 @@ rulecast update -g --yes
 | `--rule-language <locale>` | `init` | `zh-CN` | 规则文档语言（当前固定为 `zh-CN`） |
 | `--debug` | 全局 | `false` | 发生未预期错误时在 stderr 输出底层堆栈与内部原因 |
 | `-h, --help` | 全局 | `false` | 显示 CLI 帮助信息并以 `0` 退出 |
-| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.0.0`）并以 `0` 退出 |
+| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.1.0`）并以 `0` 退出 |
 
 ### 4.2 安全写入模型与退出码约定
 

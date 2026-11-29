@@ -2,24 +2,24 @@
 import { resolveGlobalRoot, resolveProjectRoot } from './config/projectRoot.js'
 import { runCommand, type CommandOptions } from './commands/commands.js'
 import { asRuleCastError, RuleCastError } from './errors.js'
+import { VERSION } from './version.js'
 
-const VERSION = '1.0.0'
 const HELP = `RuleCast ${VERSION}
 
 用法：rulecast <command> [options]
 
 命令：
-  init                 初始化项目或全局规则
-  add <module>         添加显式模块
-  remove <module>      移除显式模块
-  list                 列出模块状态
-  update               显式升级 catalog 锁并同步
-  diff                 只读比较期望状态与实际文件
-  doctor               只读诊断配置、规则与漂移
-  target list          列出 Agent
-  target add <agent>   添加 Agent
-  target remove <agent> 移除 Agent
-  target sync          按 manifest 锁同步 Agent
+  init                      初始化项目或全局规则（支持终端交互式向导）
+  add [modules...]          添加显式模块（无参数时打开多选菜单）
+  remove [modules...]       移除显式模块（无参数时打开多选菜单）
+  list                      列出模块状态
+  update                    显式升级 catalog 锁并同步
+  diff                      只读比较期望状态与实际文件
+  doctor                    只读诊断配置、规则与漂移
+  target list               列出 Agent
+  target add [agents...]    添加 Agent（无参数时打开多选菜单）
+  target remove [agents...] 移除 Agent（无参数时打开多选菜单）
+  target sync               按 manifest 锁同步 Agent
 
 初始化选项：
   --common                        启用跨栈通用领域规则

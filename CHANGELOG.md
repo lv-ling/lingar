@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- 新增零外部依赖的终端交互式 TUI 选择器模块（`src/ui/prompts.ts`）：基于原生 ANSI 与 `node:readline` 提供支持 `↑/↓` 移动、`Space` 勾选/取消、`a` 全选切换、超长列表滑动视口滚动（默认 12 行分页防折行）、必填防空提示与 `Esc`/`Ctrl+C` 安全取消的 `select`、`multiselect` 与 `confirm` 组件。
+- 全面升级 `rulecast init` 交互式引导体验：在未传 `-g`/`--cwd` 时支持交互式选择项目级或全局级作用域，按步骤完成领域、前后端技术栈（含无框架纯语言基线过滤）、可选模块与自动探测预勾选的目标 Agent 选择，并通过交互式 `confirm` 确认写入计划。
+- 升级 `rulecast add`、`rulecast remove` 与 `rulecast target add/remove` 交互式多选菜单与批量参数支持：在 TTY 终端下无参数执行可直接打开键盘多选面板，同时支持命令行传入多个模块或 Agent（逗号分隔或空格分隔，单事务原子提交）。
+- 消除交互式 `rulecast add` 的跨领域与依赖阻力：在 TTY 交互模式或携带 `--with-deps` 时，自动允许补齐必需依赖闭包并透明打印 `依赖补齐：...`，对尚未启用的 `frontend` / `backend` 领域按目标模块的依赖闭包自动初始化对应语言与可选框架，并为 `MODULE_UNKNOWN` 提供清晰的恢复指引。
+
 ## 1.0.0
 
 - 发布 `@linglab/rulecast`（CLI 命令 `rulecast`）首个正式版本（官方规则目录 `v1.4.0`，共 24 个模块、57 份聚焦规则），支持 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 五种目标 Agent 适配。

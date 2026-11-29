@@ -61,6 +61,7 @@ function runBinary(binary: string, args: string[], env: NodeJS.ProcessEnv, cwd: 
 }
 
 test('published tarball installs and runs without registry or source paths', async () => {
+  const rootPackage = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8')) as { version: string }
   runNpm(['run', 'build'], repositoryRoot)
   const cache = await mkdtemp(path.join(tmpdir(), 'rulecast-pack-cache-'))
   const packDirectory = await mkdtemp(path.join(tmpdir(), 'rulecast-pack-'))
@@ -68,7 +69,7 @@ test('published tarball installs and runs without registry or source paths', asy
   const project = await mkdtemp(path.join(tmpdir(), 'rulecast-packed-project-'))
   const globalHome = await mkdtemp(path.join(tmpdir(), 'rulecast-packed-global-'))
   runNpm(['pack', '--pack-destination', packDirectory, '--cache', cache], repositoryRoot)
-  const tarball = path.join(packDirectory, 'linglab-rulecast-1.0.0.tgz')
+  const tarball = path.join(packDirectory, `linglab-rulecast-${rootPackage.version}.tgz`)
   await writeFile(path.join(installDirectory, 'package.json'), '{"private":true}\n')
   runNpm(['install', tarball, '--cache', cache, '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], installDirectory)
   const installedPackage = JSON.parse(await readFile(path.join(installDirectory, 'node_modules/@linglab/rulecast/package.json'), 'utf8')) as {
@@ -82,8 +83,8 @@ test('published tarball installs and runs without registry or source paths', asy
 
   const binary = path.join(installDirectory, `node_modules/.bin/rulecast${process.platform === 'win32' ? '.cmd' : ''}`)
   const env = { ...process.env, RULECAST_GLOBAL_HOME: globalHome }
-  assert.equal(runBinary(binary, ['--version'], env, installDirectory).trim(), '1.0.0')
-  assert.equal(runBinary(binary, ['-v'], env, installDirectory).trim(), '1.0.0')
+  assert.equal(runBinary(binary, ['--version'], env, installDirectory).trim(), rootPackage.version)
+  assert.equal(runBinary(binary, ['-v'], env, installDirectory).trim(), rootPackage.version)
   runBinary(binary, ['init', '--cwd', project, '--common', '--frontend', '--modules', 'frontend.vue-router', '--agents', 'cursor,codex,claude', '--with-deps', '--yes'], env, installDirectory)
   runBinary(binary, ['diff', '--cwd', project], env, installDirectory)
   runBinary(binary, ['doctor', '--cwd', project], env, installDirectory)

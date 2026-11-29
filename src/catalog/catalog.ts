@@ -127,7 +127,12 @@ export function resolveModules(catalog: Catalog, explicit: string[], allowDepend
 
   const visit = (id: string): void => {
     const module = modules.get(id)
-    if (!module) throw new RuleCastError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+    if (!module) {
+      throw new RuleCastError(`未知模块：${id}`, {
+        errorCode: 'MODULE_UNKNOWN',
+        recovery: '请运行 rulecast list 查看可用模块 ID，或在终端直接运行 rulecast add 打开交互式选择菜单。',
+      })
+    }
     if (visiting.has(id)) throw new RuleCastError(`模块依赖存在循环：${id}`, { errorCode: 'MODULE_CYCLE' })
     if (resolved.has(id)) return
     visiting.add(id)

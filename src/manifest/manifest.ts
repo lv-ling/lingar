@@ -4,6 +4,7 @@ import path from 'node:path'
 import { RuleCastError } from '../errors.js'
 import { AGENTS, type Agent, type CandidateFile, type Manifest, type RuleScope } from '../types.js'
 import { assertNoSymlinkAncestors } from '../config/safePath.js'
+import { VERSION } from '../version.js'
 
 export const MANIFEST_PATH = '.rulecast/manifest.json'
 const SUPPORTED_GENERATOR_NAMES = new Set(['rulecast', 'rulecast-cli'])
@@ -41,7 +42,7 @@ export function createManifest(options: { scope?: RuleScope; catalogVersion: str
   return {
     schemaVersion: 1,
     ...(options.scope === 'global' ? { scope: 'global' } : {}),
-    generator: { name: 'rulecast', version: '1.0.0' },
+    generator: { name: 'rulecast', version: VERSION },
     catalog: { version: options.catalogVersion },
     explicitModules: [...options.explicitModules].sort(),
     resolvedModules: [...options.resolvedModules].sort(),

@@ -1,11 +1,16 @@
+import { execFileSync } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const errors = []
+const semverPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u
 
 if (pkg.name !== '@linglab/rulecast') errors.push('package name must be @linglab/rulecast')
-if (pkg.version !== '1.0.0') errors.push('package version must be 1.0.0')
+if (typeof pkg.version !== 'string' || !semverPattern.test(pkg.version)) {
+  errors.push(`package version must be valid semver, got: ${String(pkg.version)}`)
+}
 if (pkg.type !== 'module') errors.push('package type must be module')
 if (pkg.bin?.rulecast !== 'dist/cli.js') errors.push('bin.rulecast must target dist/cli.js')
 if (pkg.engines?.node !== '>=22') errors.push('engines.node must be >=22')
@@ -36,9 +41,14 @@ for (const path of ['dist/cli.js', 'rules/catalog.json', 'README.md', 'LICENSE',
 }
 
 try {
-  const bundle = await readFile(new URL('../dist/cli.js', import.meta.url), 'utf8')
+  const cliPath = fileURLToPath(new URL('../dist/cli.js', import.meta.url))
+  const bundle = await readFile(cliPath, 'utf8')
   for (const forbidden of [process.cwd(), '/node_modules/', '/.npm/_npx/']) {
     if (bundle.includes(forbidden)) errors.push(`bundle contains forbidden path: ${forbidden}`)
+  }
+  const cliVersion = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8' }).trim()
+  if (cliVersion !== pkg.version) {
+    errors.push(`dist/cli.js --version (${cliVersion}) must match package.json version (${String(pkg.version)})`)
   }
 } catch {
   // The missing-file error above is more specific.

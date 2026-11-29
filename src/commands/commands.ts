@@ -1,26 +1,61 @@
-import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { baseModuleIds, catalogMap, loadCatalog, loadCatalogSync, normalizeModuleId, resolveModules } from '../catalog/catalog.js'
 import { CONFIG_PATH, explicitModulesFromConfig, readConfig, shortModuleName, validateConfig } from '../config/config.js'
+import { resolveGlobalRoot } from '../config/projectRoot.js'
 import { RuleCastError } from '../errors.js'
 import { applyCoordination, prepareCoordination } from '../generation/coordinator.js'
 import { readManifest } from '../manifest/manifest.js'
 import { loadCustomRules } from '../rules/rules.js'
 import { formatPlan } from '../transaction/transaction.js'
 import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type RuleCastConfig, type RuleScope } from '../types.js'
+import {
+  confirm,
+  multiselect,
+  select,
+  type MultiSelectOption,
+  type PromptInputStream,
+  type PromptOutputStream,
+} from '../ui/prompts.js'
+
+const MODULE_UNKNOWN_RECOVERY = '请运行 rulecast list 查看可用模块 ID，或在终端直接运行 rulecast add 打开交互式选择菜单。'
+
+const INTERACTIVE_AGENT_ORDER: readonly Agent[] = ['cursor', 'claude', 'codex', 'qoder', 'vscode']
+
+const AGENT_HINTS: Record<Agent, string> = {
+  cursor: 'Cursor',
+  claude: 'Claude Code',
+  codex: 'OpenAI Codex',
+  qoder: 'Qoder',
+  vscode: 'VS Code / GitHub Copilot',
+}
 
 export interface CommandOptions {
   cwd: string
-  global?: boolean
+  global?: boolean | undefined
   yes: boolean
   withDeps: boolean
   force: boolean
   values: Map<string, string>
   flags: Set<string>
   positionals: string[]
+  stdin?: PromptInputStream | undefined
+  stdout?: PromptOutputStream | undefined
+  env?: NodeJS.ProcessEnv | undefined
+}
+
+function getInput(options: CommandOptions): PromptInputStream {
+  return options.stdin ?? stdin
+}
+
+function getOutput(options: CommandOptions): PromptOutputStream {
+  return options.stdout ?? stdout
+}
+
+function isInteractive(options: CommandOptions): boolean {
+  return Boolean(getInput(options).isTTY)
 }
 
 function resolveScope(options: CommandOptions): RuleScope {
@@ -44,8 +79,12 @@ export async function runCommand(command: string, options: CommandOptions): Prom
 
 async function initCommand(options: CommandOptions): Promise<number> {
   const catalog = await loadCatalog()
-  const config = process.stdin.isTTY ? await interactiveConfig(options, catalog) : configFromOptions(options, catalog)
-  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: options.withDeps || process.stdin.isTTY, force: options.force })
+  const interactive = isInteractive(options)
+  const config = interactive ? await interactiveConfig(options, catalog) : configFromOptions(options, catalog)
+  const prepared = await prepareCoordination(options.cwd, config, {
+    allowDependencies: options.withDeps || interactive,
+    force: options.force,
+  })
   printResolution(prepared.dependencies, prepared.overlaps)
   await authorize(prepared.plan, options)
   const result = await applyCoordination(options.cwd, config, prepared.plan)
@@ -54,31 +93,121 @@ async function initCommand(options: CommandOptions): Promise<number> {
 }
 
 async function addCommand(options: CommandOptions): Promise<number> {
-  const input = options.values.get('module') ?? options.positionals[0]
-  if (input === undefined) throw new RuleCastError('add 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  const rawInputs = collectMultiArguments(options.values.get('module'), options.positionals)
+  const interactive = isInteractive(options)
+  if (rawInputs.length === 0 && !interactive) {
+    throw new RuleCastError('add 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  }
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
-  const id = inferModuleId(input, catalog, config)
-  addModuleToConfig(config, id, catalog)
-  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: options.withDeps, force: options.force })
-  printResolution(prepared.dependencies, prepared.overlaps)
+  const autoAuthorizeDeps = options.withDeps || interactive
+
+  let targetIds: string[]
+  if (rawInputs.length === 0) {
+    const explicitSet = new Set(explicitModulesFromConfig(config, catalog))
+    const resolvedSet = new Set(resolveModules(catalog, [...explicitSet], true).resolved)
+    const baseIds = baseModuleIds(catalog)
+    const availableModules = catalog.modules.filter(
+      (module) => module.status === 'stable' && !explicitSet.has(module.id) && !(baseIds.has(module.id) && resolvedSet.has(module.id)),
+    )
+    if (availableModules.length === 0) {
+      console.log('所有可用规则模块均已启用。')
+      return 0
+    }
+    targetIds = await multiselect<string>({
+      message: '选择要新增的规则模块（按空格勾选）',
+      options: availableModules.map((module) => ({
+        value: module.id,
+        label: module.id,
+        hint: module.description,
+      })),
+      required: true,
+      input: getInput(options),
+      output: getOutput(options),
+    })
+  } else {
+    targetIds = rawInputs.map((input) => inferModuleId(input, catalog, config))
+  }
+
+  const newlyCreatedDomains = new Set<'frontend' | 'backend'>()
+  for (const id of targetIds) {
+    addModuleToConfig(config, id, catalog, {
+      autoEnableDomain: autoAuthorizeDeps,
+      newlyCreatedDomains,
+    })
+  }
+
+  const prepared = await prepareCoordination(options.cwd, config, {
+    allowDependencies: autoAuthorizeDeps,
+    force: options.force,
+  })
+  const requestedSet = new Set(targetIds)
+  const previousResolved = new Set(prepared.previous?.resolvedModules ?? [])
+  const addedDeps = [
+    ...new Set([
+      ...prepared.dependencies,
+      ...prepared.plan.manifest.resolvedModules.filter((id) => !requestedSet.has(id) && !previousResolved.has(id)),
+    ]),
+  ].sort()
+  printResolution(addedDeps, prepared.overlaps)
   await authorize(prepared.plan, options)
   printResult(await applyCoordination(options.cwd, config, prepared.plan))
   return 0
 }
 
 async function removeCommand(options: CommandOptions): Promise<number> {
-  const input = options.values.get('module') ?? options.positionals[0]
-  if (input === undefined) throw new RuleCastError('remove 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  const rawInputs = collectMultiArguments(options.values.get('module'), options.positionals)
+  const interactive = isInteractive(options)
+  if (rawInputs.length === 0 && !interactive) {
+    throw new RuleCastError('remove 需要模块名或 --module', { errorCode: 'ARGUMENT_REQUIRED' })
+  }
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
-  const id = inferModuleId(input, catalog, config)
-  if (isProtectedBaseModule(id, config, catalog)) {
-    throw new RuleCastError('基础语言/框架不能通过 remove 删除；请重新执行 init 调整领域', { errorCode: 'BASE_MODULE_REMOVE' })
+  const moduleMap = catalogMap(catalog)
+
+  let targetIds: string[]
+  if (rawInputs.length === 0) {
+    const explicitIds = explicitModulesFromConfig(config, catalog)
+    const removableIds = explicitIds.filter((id) => !isProtectedBaseModule(id, config, catalog))
+    if (removableIds.length === 0) {
+      console.log('当前没有可移除的显式模块。')
+      return 0
+    }
+    targetIds = await multiselect<string>({
+      message: '选择要移除的规则模块（按空格勾选）',
+      options: removableIds.map((id) => ({
+        value: id,
+        label: id,
+        hint: moduleMap.get(id)?.description,
+      })),
+      required: true,
+      input: getInput(options),
+      output: getOutput(options),
+    })
+  } else {
+    targetIds = rawInputs.map((input) => inferModuleId(input, catalog, config))
   }
-  const removed = removeModuleFromConfig(config, id, catalog)
-  if (!removed) {
-    console.log(`模块未显式启用，无变化：${id}`)
+
+  for (const id of targetIds) {
+    if (!moduleMap.has(id)) {
+      throw new RuleCastError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN', recovery: MODULE_UNKNOWN_RECOVERY })
+    }
+    if (isProtectedBaseModule(id, config, catalog)) {
+      throw new RuleCastError('基础语言/框架不能通过 remove 删除；请重新执行 init 调整领域', { errorCode: 'BASE_MODULE_REMOVE' })
+    }
+  }
+
+  let anyRemoved = false
+  const unchanged: string[] = []
+  for (const id of targetIds) {
+    if (removeModuleFromConfig(config, id, catalog)) {
+      anyRemoved = true
+    } else {
+      unchanged.push(id)
+    }
+  }
+  if (!anyRemoved) {
+    console.log(`模块未显式启用，无变化：${unchanged.join(', ')}`)
     return 0
   }
   resolveModules(catalog, explicitModulesFromConfig(config, catalog), true)
@@ -140,7 +269,7 @@ async function doctorCommand(options: CommandOptions): Promise<number> {
 
 async function targetCommand(options: CommandOptions): Promise<number> {
   const scope = resolveScope(options)
-  const subcommand = options.positionals.shift() ?? 'list'
+  const [subcommand = 'list', ...restPositionals] = options.positionals
   if (subcommand === 'list') {
     const config = await readConfig(options.cwd, scope)
     for (const agent of AGENTS) console.log(`${config.agents.includes(agent) ? 'enabled' : 'available'}\t${agent}`)
@@ -148,12 +277,59 @@ async function targetCommand(options: CommandOptions): Promise<number> {
   }
   if (subcommand === 'sync') return syncCommand(options, false)
   if (subcommand !== 'add' && subcommand !== 'remove') throw new RuleCastError(`未知 target 子命令：${subcommand}`, { errorCode: 'COMMAND_UNKNOWN' })
-  const input = options.values.get('agent') ?? options.positionals[0]
-  if (input === undefined || !AGENTS.includes(input as Agent)) throw new RuleCastError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
-  const agent = input as Agent
+
+  const rawAgents = collectMultiArguments(options.values.get('agent'), restPositionals)
+  const interactive = isInteractive(options)
+  if (rawAgents.length === 0 && !interactive) {
+    throw new RuleCastError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
+  }
+
+  let selectedAgents: Agent[]
   const config = await readConfig(options.cwd, scope)
-  if (subcommand === 'add') config.agents = [...new Set([...config.agents, agent])].sort()
-  else config.agents = config.agents.filter((item) => item !== agent)
+  if (rawAgents.length === 0) {
+    if (subcommand === 'add') {
+      const unenabled = INTERACTIVE_AGENT_ORDER.filter((agent) => !config.agents.includes(agent))
+      if (unenabled.length === 0) {
+        console.log('所有受支持的 Agent 均已启用。')
+        return 0
+      }
+      selectedAgents = await multiselect<Agent>({
+        message: '选择要新增的目标 AI 编辑器 / Agent',
+        options: unenabled.map((agent) => ({
+          value: agent,
+          label: agent,
+          hint: AGENT_HINTS[agent],
+        })),
+        required: true,
+        input: getInput(options),
+        output: getOutput(options),
+      })
+    } else {
+      selectedAgents = await multiselect<Agent>({
+        message: '选择要移除的目标 AI 编辑器 / Agent',
+        options: config.agents.map((agent) => ({
+          value: agent,
+          label: agent,
+          hint: AGENT_HINTS[agent],
+        })),
+        required: true,
+        input: getInput(options),
+        output: getOutput(options),
+      })
+    }
+  } else {
+    if (!rawAgents.every((item) => AGENTS.includes(item as Agent))) {
+      throw new RuleCastError('target add/remove 需要受支持的 Agent', { errorCode: 'AGENT_UNKNOWN' })
+    }
+    selectedAgents = rawAgents as Agent[]
+  }
+
+  if (subcommand === 'add') {
+    config.agents = [...new Set([...config.agents, ...selectedAgents])].sort()
+  } else {
+    const removeSet = new Set<Agent>(selectedAgents)
+    config.agents = config.agents.filter((item) => !removeSet.has(item))
+  }
   if (config.agents.length === 0) throw new RuleCastError('至少保留一个目标 Agent', { errorCode: 'AGENT_REQUIRED' })
   const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force })
   await authorize(prepared.plan, options)
@@ -205,6 +381,9 @@ export function configFromOptions(options: CommandOptions, catalog: Catalog = lo
 
   for (const rawModule of rawModules) {
     const resolvedId = inferModuleId(rawModule, catalog, draftContext)
+    if (!catalogMap(catalog).has(resolvedId)) {
+      throw new RuleCastError(`未知模块：${resolvedId}`, { errorCode: 'MODULE_UNKNOWN', recovery: MODULE_UNKNOWN_RECOVERY })
+    }
     if (resolvedId.startsWith('common.')) {
       commonModules.push(shortModuleName(resolvedId, undefined, catalog))
     } else if (resolvedId.startsWith('frontend.')) {
@@ -295,7 +474,7 @@ function resolveFrameworkOption(options: CommandOptions, optionName: string, dom
   return value
 }
 
-function detectAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[] {
+function probeAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[] {
   const detected: Agent[] = []
   if (scope === 'global') {
     if (existsSync(path.join(projectRoot, '.cursor'))) detected.push('cursor')
@@ -310,39 +489,201 @@ function detectAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[
     if (existsSync(path.join(projectRoot, '.qoder'))) detected.push('qoder')
     if (existsSync(path.join(projectRoot, '.github/copilot-instructions.md')) || existsSync(path.join(projectRoot, '.github/instructions'))) detected.push('vscode')
   }
+  return detected
+}
+
+function detectAgents(projectRoot: string, scope: RuleScope = 'project'): Agent[] {
+  const detected = probeAgents(projectRoot, scope)
   if (detected.length === 0) throw new RuleCastError('未检测到 Agent 痕迹；请显式提供 --agents', { errorCode: 'AGENT_AUTO_EMPTY' })
   return detected
 }
 
+async function promptTargetAgents(options: CommandOptions): Promise<Agent[]> {
+  const detected = probeAgents(options.cwd, resolveScope(options))
+  const preselected = new Set<Agent>(detected.length > 0 ? detected : ['cursor'])
+  return multiselect<Agent>({
+    message: '选择要生成的目标 AI 编辑器 / Agent',
+    options: INTERACTIVE_AGENT_ORDER.map((agent) => ({
+      value: agent,
+      label: agent,
+      hint: AGENT_HINTS[agent],
+      selected: preselected.has(agent),
+    })),
+    required: true,
+    input: getInput(options),
+    output: getOutput(options),
+  })
+}
+
 async function interactiveConfig(options: CommandOptions, catalog: Catalog): Promise<RuleCastConfig> {
+  const input = getInput(options)
+  const output = getOutput(options)
+
   if (options.flags.has('common') || options.flags.has('frontend') || options.flags.has('backend')) {
+    if (!options.values.has('agents')) {
+      const pickedAgents = await promptTargetAgents(options)
+      options.values.set('agents', pickedAgents.join(','))
+    }
     return configFromOptions(options, catalog)
   }
-  const rl = createInterface({ input: stdin, output: stdout })
-  try {
-    const domains = csv(await rl.question('选择领域（common,frontend,backend）：'))
-    const modules = csv(await rl.question('选择附加模块（逗号分隔，可空）：'))
-    const agents = csv(await rl.question(`选择 Agent（${AGENTS.join(',')}）：`))
-    for (const domain of domains) options.flags.add(domain)
-    options.values.set('modules', modules.join(','))
-    options.values.set('agents', agents.join(','))
-    return configFromOptions(options, catalog)
-  } finally {
-    rl.close()
+
+  validateFixedOption(options, 'rule-language', 'zh-CN')
+  const frontendLanguage = resolveLanguageOption(options, 'frontend-language', catalog.domains.frontend)
+  const backendLanguage = resolveLanguageOption(options, 'backend-language', catalog.domains.backend)
+
+  // Step 1: Scope selection when neither -g/--global nor --cwd was explicitly supplied
+  const explicitGlobal = options.global === true || options.flags.has('global')
+  const explicitCwd = options.values.has('cwd')
+  if (!explicitGlobal && !explicitCwd) {
+    const globalHomeRoot = await resolveGlobalRoot(options.env)
+    const pickedScope = await select<RuleScope>({
+      message: '选择规则初始化范围',
+      options: [
+        { value: 'project', label: `当前项目（${options.cwd}）` },
+        { value: 'global', label: `全局用户目录（${globalHomeRoot}）` },
+      ],
+      initialValue: 'project',
+      input,
+      output,
+    })
+    if (pickedScope === 'global') {
+      if (options.values.has('frontend-root') || options.values.has('backend-root')) {
+        throw new RuleCastError('全局模式不支持 --frontend-root 或 --backend-root 子目录范围', { errorCode: 'ARGUMENT_INVALID' })
+      }
+      options.global = true
+      options.flags.add('global')
+      options.cwd = globalHomeRoot
+    }
   }
+
+  // Step 2: Domains selection
+  const selectedDomains = await multiselect<'common' | 'frontend' | 'backend'>({
+    message: '选择要启用的规则领域',
+    options: [
+      { value: 'common', label: '通用基线 (common)', hint: '密钥脱敏、外部输入校验、Git 提交规范', selected: true },
+      { value: 'frontend', label: '前端领域 (frontend)', hint: 'TypeScript、Vue 3 生态、请求、样式与交互' },
+      { value: 'backend', label: '后端领域 (backend)', hint: 'Java、Spring Boot、MyBatis(-Plus)、Redis、安全与契约' },
+    ],
+    required: true,
+    input,
+    output,
+  })
+  const useCommon = selectedDomains.includes('common')
+  const useFrontend = selectedDomains.includes('frontend')
+  const useBackend = selectedDomains.includes('backend')
+
+  // Step 3: Language & Framework per selected domain
+  if (useFrontend && !options.values.has('frontend-framework')) {
+    const pickedFrontendFw = await select<'vue' | 'none'>({
+      message: '选择前端技术栈',
+      options: [
+        { value: 'vue', label: 'TypeScript + Vue 3（推荐）' },
+        { value: 'none', label: '仅 TypeScript 基础（不绑定框架）' },
+      ],
+      initialValue: 'vue',
+      input,
+      output,
+    })
+    options.values.set('frontend-framework', pickedFrontendFw)
+  }
+
+  if (useBackend && !options.values.has('backend-framework')) {
+    const pickedBackendFw = await select<'spring-boot' | 'none'>({
+      message: '选择后端技术栈',
+      options: [
+        { value: 'spring-boot', label: 'Java + Spring Boot（推荐）' },
+        { value: 'none', label: '仅 Java 语言基线（不绑定框架）' },
+      ],
+      initialValue: 'spring-boot',
+      input,
+      output,
+    })
+    options.values.set('backend-framework', pickedBackendFw)
+  }
+
+  // Step 4: Modules selection
+  if (!options.values.has('modules')) {
+    const frontendFramework = useFrontend
+      ? resolveFrameworkOption(options, 'frontend-framework', catalog.domains.frontend, frontendLanguage)
+      : undefined
+    const backendFramework = useBackend
+      ? resolveFrameworkOption(options, 'backend-framework', catalog.domains.backend, backendLanguage)
+      : undefined
+
+    const baseIds = baseModuleIds(catalog)
+    const frontendLangSpec = catalog.domains.frontend.languages[frontendLanguage]!
+    const activeFrontendFwId = frontendFramework === undefined ? undefined : frontendLangSpec.frameworks[frontendFramework]
+    const disabledFrontendFwIds = new Set(
+      Object.values(frontendLangSpec.frameworks).filter((fwId) => fwId !== activeFrontendFwId),
+    )
+
+    const backendLangSpec = catalog.domains.backend.languages[backendLanguage]!
+    const activeBackendFwId = backendFramework === undefined ? undefined : backendLangSpec.frameworks[backendFramework]
+    const disabledBackendFwIds = new Set(
+      Object.values(backendLangSpec.frameworks).filter((fwId) => fwId !== activeBackendFwId),
+    )
+
+    const moduleOptions: MultiSelectOption<string>[] = []
+    for (const module of catalog.modules) {
+      if (module.status !== 'stable') continue
+      if (useCommon && module.id.startsWith('common.')) {
+        moduleOptions.push({ value: module.id, label: module.id, hint: module.description, selected: true })
+      } else if (useFrontend && module.id.startsWith('frontend.') && !baseIds.has(module.id)) {
+        const closure = resolveModules(catalog, [module.id], true).resolved
+        if (!closure.some((dep) => disabledFrontendFwIds.has(dep))) {
+          moduleOptions.push({ value: module.id, label: module.id, hint: module.description })
+        }
+      } else if (useBackend && module.id.startsWith('backend.') && !baseIds.has(module.id)) {
+        if (!isCompatibleBackendLanguage(module.id, backendLanguage, catalog)) continue
+        const closure = resolveModules(catalog, [module.id], true).resolved
+        if (!closure.some((dep) => disabledBackendFwIds.has(dep))) {
+          moduleOptions.push({ value: module.id, label: module.id, hint: module.description })
+        }
+      }
+    }
+
+    const pickedModules = moduleOptions.length > 0
+      ? await multiselect<string>({
+          message: '选择要安装的规则模块（按空格勾选）',
+          options: moduleOptions,
+          required: !useFrontend && !useBackend,
+          input,
+          output,
+        })
+      : []
+
+    if (pickedModules.some((id) => id.startsWith('common.'))) options.flags.add('common')
+    if (useFrontend) options.flags.add('frontend')
+    if (useBackend) options.flags.add('backend')
+    options.values.set('modules', pickedModules.join(','))
+  } else {
+    for (const domain of selectedDomains) options.flags.add(domain)
+  }
+
+  // Step 5: Target Agents selection
+  if (!options.values.has('agents')) {
+    const pickedAgents = await promptTargetAgents(options)
+    options.values.set('agents', pickedAgents.join(','))
+  }
+
+  return configFromOptions(options, catalog)
 }
 
 async function authorize(plan: Awaited<ReturnType<typeof prepareCoordination>>['plan'], options: CommandOptions): Promise<void> {
   console.log(formatPlan(plan))
   if (!plan.files.some((file) => file.action !== 'skip')) return
   if (options.yes) return
-  if (!process.stdin.isTTY) throw new RuleCastError('无 TTY 写入需要 --yes 确认显示的计划', { exitCode: 2, errorCode: 'CONFIRMATION_REQUIRED' })
-  const rl = createInterface({ input: stdin, output: stdout })
-  try {
-    const answer = await rl.question('执行以上写入计划？[y/N] ')
-    if (!/^y(?:es)?$/iu.test(answer.trim())) throw new RuleCastError('用户取消写入', { exitCode: 2, errorCode: 'CANCELLED' })
-  } finally {
-    rl.close()
+  if (!isInteractive(options)) {
+    throw new RuleCastError('无 TTY 写入需要 --yes 确认显示的计划', { exitCode: 2, errorCode: 'CONFIRMATION_REQUIRED' })
+  }
+  const confirmed = await confirm({
+    message: '确认执行以上写入计划？',
+    initialValue: true,
+    input: getInput(options),
+    output: getOutput(options),
+  })
+  if (!confirmed) {
+    throw new RuleCastError('用户取消操作', { exitCode: 2, errorCode: 'CANCELLED' })
   }
 }
 
@@ -389,9 +730,49 @@ export function inferModuleId(input: string, catalog: Catalog = loadCatalogSync(
   return input
 }
 
-export function addModuleToConfig(config: RuleCastConfig, id: string, catalog: Catalog = loadCatalogSync()): void {
+function inferDomainAutoInit(
+  id: string,
+  domain: 'frontend' | 'backend',
+  catalog: Catalog,
+): { language: string; framework?: string | undefined; isFrameworkModule: boolean } {
+  const domainSpec = catalog.domains[domain]
+  let language = domainSpec.defaultLanguage
+  if (domain === 'backend') {
+    const firstSegment = id.slice('backend.'.length).split('.')[0]!
+    if (domainSpec.languages[firstSegment] !== undefined) {
+      language = firstSegment
+    }
+  } else {
+    for (const [langKey, langSpec] of Object.entries(domainSpec.languages)) {
+      if (langSpec.moduleId === id || Object.values(langSpec.frameworks).includes(id)) {
+        language = langKey
+        break
+      }
+    }
+  }
+
+  const langSpec = domainSpec.languages[language]!
+  const closure = new Set(resolveModules(catalog, [id], true).resolved)
+  let requiredFramework: string | undefined
+  let isFrameworkModule = false
+  for (const [fwKey, fwModuleId] of Object.entries(langSpec.frameworks)) {
+    if (id === fwModuleId) isFrameworkModule = true
+    if (closure.has(fwModuleId)) {
+      requiredFramework = fwKey
+      break
+    }
+  }
+  return { language, framework: requiredFramework, isFrameworkModule }
+}
+
+export function addModuleToConfig(
+  config: RuleCastConfig,
+  id: string,
+  catalog: Catalog = loadCatalogSync(),
+  options: { autoEnableDomain?: boolean | undefined; newlyCreatedDomains?: Set<'frontend' | 'backend'> | undefined } = {},
+): void {
   if (!catalogMap(catalog).has(id)) {
-    throw new RuleCastError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+    throw new RuleCastError(`未知模块：${id}`, { errorCode: 'MODULE_UNKNOWN', recovery: MODULE_UNKNOWN_RECOVERY })
   }
   if (id.startsWith('common.')) {
     config.domains.common ??= { modules: [] }
@@ -399,19 +780,49 @@ export function addModuleToConfig(config: RuleCastConfig, id: string, catalog: C
     return
   }
   if (id.startsWith('frontend.')) {
-    if (config.domains.frontend === undefined) throw new RuleCastError('项目未启用 frontend 领域', { errorCode: 'DOMAIN_DISABLED' })
+    const autoEnable = options.autoEnableDomain === true
+    if (config.domains.frontend === undefined) {
+      if (!autoEnable) throw new RuleCastError('项目未启用 frontend 领域', { errorCode: 'DOMAIN_DISABLED' })
+      const inferred = inferDomainAutoInit(id, 'frontend', catalog)
+      config.domains.frontend = {
+        language: inferred.language,
+        ...(inferred.framework === undefined ? {} : { framework: inferred.framework }),
+        modules: [],
+      }
+      options.newlyCreatedDomains?.add('frontend')
+    } else if (autoEnable && config.domains.frontend.framework === undefined) {
+      const inferred = inferDomainAutoInit(id, 'frontend', catalog)
+      if (inferred.framework !== undefined && (inferred.isFrameworkModule || options.newlyCreatedDomains?.has('frontend') === true)) {
+        config.domains.frontend.framework = inferred.framework
+      }
+    }
     if (explicitModulesFromConfig(config, catalog).includes(id)) return
     config.domains.frontend.modules = [...new Set([...config.domains.frontend.modules, shortModuleName(id, config.domains.frontend.language, catalog)])].sort()
     return
   }
   if (id.startsWith('backend.')) {
-    if (config.domains.backend === undefined) throw new RuleCastError('项目未启用 backend 领域', { errorCode: 'DOMAIN_DISABLED' })
+    const autoEnable = options.autoEnableDomain === true
+    if (config.domains.backend === undefined) {
+      if (!autoEnable) throw new RuleCastError('项目未启用 backend 领域', { errorCode: 'DOMAIN_DISABLED' })
+      const inferred = inferDomainAutoInit(id, 'backend', catalog)
+      config.domains.backend = {
+        language: inferred.language,
+        ...(inferred.framework === undefined ? {} : { framework: inferred.framework }),
+        modules: [],
+      }
+      options.newlyCreatedDomains?.add('backend')
+    } else if (autoEnable && config.domains.backend.framework === undefined) {
+      const inferred = inferDomainAutoInit(id, 'backend', catalog)
+      if (inferred.framework !== undefined && (inferred.isFrameworkModule || options.newlyCreatedDomains?.has('backend') === true)) {
+        config.domains.backend.framework = inferred.framework
+      }
+    }
     assertBackendModuleLanguage(id, config.domains.backend.language, catalog)
     if (explicitModulesFromConfig(config, catalog).includes(id)) return
     config.domains.backend.modules = [...new Set([...config.domains.backend.modules, shortModuleName(id, config.domains.backend.language, catalog)])].sort()
     return
   }
-  throw new RuleCastError(`未知或不可添加模块：${id}`, { errorCode: 'MODULE_UNKNOWN' })
+  throw new RuleCastError(`未知或不可添加模块：${id}`, { errorCode: 'MODULE_UNKNOWN', recovery: MODULE_UNKNOWN_RECOVERY })
 }
 
 export function removeModuleFromConfig(config: RuleCastConfig, id: string, catalog: Catalog = loadCatalogSync()): boolean {
@@ -465,12 +876,26 @@ function isProtectedBaseModule(id: string, config: RuleCastConfig, catalog: Cata
   return true
 }
 
+function isCompatibleBackendLanguage(id: string, configuredLanguage: string, catalog: Catalog): boolean {
+  const rest = id.slice('backend.'.length)
+  const firstSegment = rest.split('.')[0]!
+  return catalog.domains.backend.languages[firstSegment] === undefined || firstSegment === configuredLanguage
+}
+
 function assertBackendModuleLanguage(id: string, configuredLanguage: string, catalog: Catalog): void {
   const rest = id.slice('backend.'.length)
   const firstSegment = rest.split('.')[0]!
   if (catalog.domains.backend.languages[firstSegment] !== undefined && firstSegment !== configuredLanguage) {
     throw new RuleCastError(`模块 ${id} 需要后端语言 ${firstSegment}，当前配置为 ${configuredLanguage}`, { errorCode: 'DOMAIN_LANGUAGE_MISMATCH' })
   }
+}
+
+function collectMultiArguments(flagValue: string | undefined, positionals: string[]): string[] {
+  const combined = [
+    ...(flagValue === undefined ? [] : csv(flagValue)),
+    ...positionals.flatMap((item) => csv(item)),
+  ]
+  return [...new Set(combined)]
 }
 
 function csv(value: string | undefined): string[] {

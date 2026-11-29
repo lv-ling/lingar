@@ -311,9 +311,55 @@ test('short flags -h and -v work and document -g, --global', async () => {
   assert.equal(helpResult.status, 0)
   assert.match(helpResult.stdout, /-g, --global/u)
 
+  const pkg = JSON.parse(await readFile(path.join(rootDirectory, 'package.json'), 'utf8')) as { version: string }
   const versionResult = runGlobal(globalHome, ['-v'])
   assert.equal(versionResult.status, 0)
-  assert.equal(versionResult.stdout.trim(), '1.0.0')
+  assert.equal(versionResult.stdout.trim(), pkg.version)
+})
+
+test('multi-module add/remove, domain auto-enablement with --with-deps, and MODULE_UNKNOWN recovery work', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'rulecast-multi-and-autodomain-'))
+  assert.equal(run(project, ['init', '--frontend', '--agents', 'cursor', '--with-deps', '--yes']).status, 0)
+
+  // Non-TTY without --with-deps still rejects cross-domain add with DOMAIN_DISABLED
+  const domainBlocked = run(project, ['add', 'backend.java.redis', '--yes'])
+  assert.equal(domainBlocked.status, 1)
+  assert.match(domainBlocked.stderr, /DOMAIN_DISABLED/u)
+
+  // Unknown module prints helpful recovery guidance
+  const unknownMod = run(project, ['add', 'nonexistent.module', '--yes'])
+  assert.equal(unknownMod.status, 1)
+  assert.match(unknownMod.stderr, /MODULE_UNKNOWN/u)
+  assert.match(unknownMod.stderr, /rulecast list/u)
+  assert.match(unknownMod.stderr, /rulecast add/u)
+
+  // Cross-domain add with --with-deps auto-initializes backend (language: java, omitting framework when spring-boot is not required)
+  const addRedisAndCommon = run(project, ['add', 'backend.java.redis', 'common.security,common.git', '--with-deps', '--yes'])
+  assert.equal(addRedisAndCommon.status, 0, addRedisAndCommon.stderr)
+  assert.match(addRedisAndCommon.stdout, /依赖补齐：backend\.java, backend\.redis/u)
+  const configAfterRedis = await readFile(path.join(project, '.rulecast/rulecast.config.yaml'), 'utf8')
+  assert.match(configAfterRedis, /language: java/u)
+  assert.doesNotMatch(configAfterRedis, /framework: spring-boot/u)
+  await access(path.join(project, '.cursor/rules/rulecast-backend-java-redis.mdc'))
+  await access(path.join(project, '.cursor/rules/rulecast-common-security.mdc'))
+  await access(path.join(project, '.cursor/rules/rulecast-common-git.mdc'))
+
+  // Multi-module remove (space + comma separated) in one transaction
+  const multiRemove = run(project, ['remove', 'common.git', 'frontend.axios,backend.java.redis', '--yes'])
+  assert.equal(multiRemove.status, 0, multiRemove.stderr)
+  await assert.rejects(access(path.join(project, '.cursor/rules/rulecast-common-git.mdc')))
+  await assert.rejects(access(path.join(project, '.cursor/rules/rulecast-backend-java-redis.mdc')))
+  await access(path.join(project, '.cursor/rules/rulecast-common-security.mdc'))
+
+  // Fresh common-only project: adding backend.java.spring-security with --with-deps auto-sets framework: spring-boot
+  const project2 = await mkdtemp(path.join(tmpdir(), 'rulecast-autodomain-fw-'))
+  assert.equal(run(project2, ['init', '--common', '--agents', 'cursor', '--yes']).status, 0)
+  const addSpringSec = run(project2, ['add', 'backend.java.spring-security', 'frontend.pinia', '--with-deps', '--yes'])
+  assert.equal(addSpringSec.status, 0, addSpringSec.stderr)
+  const config2 = await readFile(path.join(project2, '.rulecast/rulecast.config.yaml'), 'utf8')
+  assert.match(config2, /framework: spring-boot/u)
+  assert.match(config2, /framework: vue/u)
+  assert.equal(run(project2, ['doctor']).status, 0)
 })
 
 test('global mode (-g / --global) supports full lifecycle across all 5 agents and preserves unmanaged user blocks', async () => {

@@ -1,12 +1,12 @@
 # RuleCast npm 发布清单
 
-> 首个正式版本：`rulecast@1.0.0`
+> 首个正式版本：`@linglab/rulecast@1.0.0`
 > 执行原则：发布由维护者手动触发；任一停止条件失败都不得继续。
 
 ## 1. 发布身份和责任人边界
 
-- npm 包名固定为公开无作用域包 `rulecast`，可执行命令固定为 `rulecast`，首个正式版本固定为 `1.0.0`。
-- 维护者负责确认 npm 包名所有权、版本唯一性、仓库元数据、许可证、变更日志、凭证和发布结果。
+- npm 包名固定为公开作用域包 `@linglab/rulecast`，可执行命令固定为 `rulecast`，首个正式版本固定为 `1.0.0`。
+- 维护者负责确认 `@linglab` 组织与 npm 包名所有权、版本唯一性、仓库元数据、许可证、变更日志、凭证和发布结果。
 - CI 可构建、测试、打包并保存证据，但 v1.0 不自动执行 `npm publish`；人工发布不得跳过相同门禁。
 - 规则作者负责官方 catalog 与规则正文版本一致；发布执行者不得在打包阶段临时修改规则或生成产物。
 - 发布当天重新核验 [Node.js 发布状态与 npm 发布要求](../reviews/2026-08-16-外部事实核验.md)，未验证的外部行为不视为通过。
@@ -15,7 +15,7 @@
 
 源码使用 TypeScript + ESM，最低 Node.js 版本为 22。发布验证覆盖 Node.js 22 和 24，以及 Windows、macOS、Linux；包不得依赖 Bash、全局安装位置、npx 临时目录、开发仓库或平台专属路径。
 
-CLI 入口在三种调用方式下语义一致：`npx rulecast`、全局安装后的 `rulecast`、本地依赖的 `./node_modules/.bin/rulecast`（Windows 使用对应 `.cmd` shim）。所有文本路径、权限、换行和原子替换行为须在目标平台验证。
+CLI 入口在三种调用方式下语义一致：`npx @linglab/rulecast`、全局安装后的 `rulecast`、本地依赖的 `./node_modules/.bin/rulecast`（Windows 使用对应 `.cmd` shim）。所有文本路径、权限、换行和原子替换行为须在目标平台验证。
 
 ## 3. `package.json` 契约
 
@@ -23,7 +23,7 @@ CLI 入口在三种调用方式下语义一致：`npx rulecast`、全局安装�
 
 ```json
 {
-  "name": "rulecast",
+  "name": "@linglab/rulecast",
   "version": "1.0.0",
   "type": "module",
   "bin": { "rulecast": "dist/cli.js" },
@@ -88,7 +88,7 @@ npm pack
 mkdir rulecast-pack-verify
 cd rulecast-pack-verify
 npm init -y
-npm install ../rulecast-1.0.0.tgz
+npm install ../linglab-rulecast-1.0.0.tgz
 npx rulecast --help
 ./node_modules/.bin/rulecast --version
 ```
@@ -113,10 +113,10 @@ Windows 使用 PowerShell/CMD 的新建目录、路径和 `node_modules\\.bin\\r
 ## 8. 手动发布步骤
 
 1. 确认目标 commit 已评审、已打发布标签候选且工作树干净；确认 README、LICENSE、CHANGELOG 和官方规则 catalog 齐全。
-2. 立即检查 `package.json` 的 `name`、`version`、registry、公开访问、bin、engine 和文件白名单；执行 `npm view rulecast versions --json`，确认 `1.0.0` 尚未发布且账号拥有包权限。
+2. 立即检查 `package.json` 的 `name`、`version`、registry、公开访问（`publishConfig.access: "public"`）、bin、engine 和文件白名单；执行 `npm view @linglab/rulecast versions --json`，确认 `1.0.0` 尚未发布且账号拥有 `@linglab` 组织下该包的发布权限。
 3. 完成第 5–7 节全部门禁并由发布者复核 tarball 文件列表、大小、SHA-256 与测试证据。
 4. 用满足 npm 当前 2FA 或批准发布身份要求的维护者会话登录；不得把 token 写入仓库、命令历史、日志或 CI artifact。
-5. 从含已验证 tarball 的干净目录执行 `npm publish ./rulecast-1.0.0.tgz --access public`。只发布该 SHA-256 的文件，不从工作树重新打包。
+5. 从含已验证 tarball 的干净目录执行 `npm publish ./linglab-rulecast-1.0.0.tgz --access public`。只发布该 SHA-256 的文件，不从工作树重新打包。
 6. 保存 npm 返回的包名、版本和 registry 结果；发布命令失败时停止，不重复修改版本或 registry 后盲目重试。
 7. 完成第 9 节后再创建正式 Git tag/release 或将候选标记为发布完成；若验收失败，记录事件并按 npm 支持的修复版本流程处理，不假设可以覆盖 `1.0.0`。
 
@@ -125,9 +125,9 @@ Windows 使用 PowerShell/CMD 的新建目录、路径和 `node_modules\\.bin\\r
 等待 registry 可见后，从没有本地包缓存和全局安装的环境执行：
 
 ```bash
-npm view rulecast version license repository
-npx rulecast@1.0.0 --version
-npx rulecast@1.0.0 --help
+npm view @linglab/rulecast version license repository
+npx @linglab/rulecast@1.0.0 --version
+npx @linglab/rulecast@1.0.0 --help
 ```
 
 断言版本为 `1.0.0`、许可证为 `MIT`、repository 指向已审查仓库，`--version` 与 registry 一致，help 列出 v1.0 全部命令。随后安装 registry 版本并重复至少一个全栈 `init`、`diff`、`doctor`、五 Agent 与自定义规则 smoke；比较下载 tarball 的 SHA-256/文件清单与发布证据。
@@ -136,7 +136,7 @@ npx rulecast@1.0.0 --help
 
 ## 10. 凭证、安全与失败停止条件
 
-- 只使用 npm 官方 registry；发布前再次确认当前账号、包名 `rulecast` 和版本 `1.0.0`。无作用域包为公开包，不得依赖私有可见性。
+- 只使用 npm 官方 registry；发布前再次确认当前账号、`@linglab` 组织权限、包名 `@linglab/rulecast` 和版本 `1.0.0`。作用域包必须显式以公开访问（`publishConfig.access: "public"` 与 `--access public`）发布，不得依赖私有可见性。
 - 发布者必须满足当日 npm 2FA 或批准的发布身份要求；token 使用最小权限与最短有效期，不写入 `.npmrc` 提交、环境示例、日志或 tarball。
 - 发现 token、私钥、环境文件、备份、客户/用户规则、内部 registry、开发机绝对路径、未知二进制或许可证不兼容依赖时立即停止并轮换暴露凭证。
 - 任一质量门禁、tarball 安装、平台矩阵、包名所有权、版本唯一性、元数据、文件白名单或发布后 smoke 失败即停止。不得使用 `--force`、关闭脚本、删测试或更换未验证 tarball 绕过。

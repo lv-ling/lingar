@@ -4,11 +4,15 @@ import { constants } from 'node:fs'
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const errors = []
 
-if (pkg.name !== 'rulecast') errors.push('package name must be rulecast')
+if (pkg.name !== '@linglab/rulecast') errors.push('package name must be @linglab/rulecast')
 if (pkg.version !== '1.0.0') errors.push('package version must be 1.0.0')
 if (pkg.type !== 'module') errors.push('package type must be module')
 if (pkg.bin?.rulecast !== 'dist/cli.js') errors.push('bin.rulecast must target dist/cli.js')
 if (pkg.engines?.node !== '>=22') errors.push('engines.node must be >=22')
+if (pkg.publishConfig?.access !== 'public') errors.push('publishConfig.access must be public')
+if (pkg.publishConfig?.registry !== 'https://registry.npmjs.org/') {
+  errors.push('publishConfig.registry must point to https://registry.npmjs.org/')
+}
 if (Object.keys(pkg.dependencies ?? {}).length !== 0) errors.push('published CLI must not have runtime dependencies')
 if (typeof pkg.description !== 'string' || pkg.description.length < 10) errors.push('description is required')
 if (!Array.isArray(pkg.keywords) || pkg.keywords.length === 0) errors.push('keywords are required')

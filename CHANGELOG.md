@@ -2,7 +2,7 @@
 
 ## 1.0.0
 
-- 发布 `rulecast` 首个正式版本（官方规则目录 `v1.4.0`，共 24 个模块、57 份聚焦规则），支持 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 五种目标 Agent 适配。
+- 发布 `@linglab/rulecast`（CLI 命令 `rulecast`）首个正式版本（官方规则目录 `v1.4.0`，共 24 个模块、57 份聚焦规则），支持 Cursor、Codex、Claude Code、Qoder 与 VS Code/GitHub Copilot 五种目标 Agent 适配。
 - 提供 `init`、`add`、`remove`、`list`、`update`、`diff`、`doctor` 与 `target list/add/remove/sync` 八个命令族，内置依赖闭包解析、漂移检测、共享受管区块保留、操作备份与失败自动回滚。
 - 建立对称可扩展的 4 层规则目录（`common/`、`frontend/{shared,vue}/`、`backend/{shared,java}/`）：新增跨栈 `common.security` 与 `common.git` 基线，拆分跨语言 `backend.redis`、`backend.openapi` 与 Java 专属 Spring Data Redis、Springdoc 集成规则。
 - 交付前端通用与 Vue 3 规则体系：Vue 核心拆分为 8 份聚焦主题，配套框架无关的 TypeScript、Vite、Axios、UnoCSS、ECharts、国际化、浏览器存储（区分 Cookie 长期凭证与短期访问令牌）与通用交互反馈规则。

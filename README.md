@@ -26,18 +26,22 @@
 
 ### 安装方式
 
+RuleCast 发布在 npm 作用域包 **`@linglab/rulecast`** 下，CLI 可执行命令为 **`rulecast`**：
+
 ```bash
 # 方式一：零安装直接运行（推荐单次体验或 CI 使用）
-npx rulecast --help
-npx rulecast -v
+npx @linglab/rulecast --help
+npx @linglab/rulecast -v
 
-# 方式二：全局安装 CLI（推荐日常高频使用）
-npm install -g rulecast
+# 方式二：全局安装 CLI（推荐日常高频使用，安装后直接使用 rulecast 命令）
+npm install -g @linglab/rulecast
 rulecast --help
 rulecast -v
 ```
 
 ### 30 秒快速上手
+
+全局安装 `@linglab/rulecast` 后，所有命令均直接以 **`rulecast <command>`** 执行：
 
 ```bash
 # 1) 交互式初始化当前项目（在终端按提示选择领域、模块与目标 Agent）
@@ -56,7 +60,7 @@ rulecast init --common --frontend --backend \
 rulecast init -g --common --agents cursor,claude,codex --yes
 ```
 
-> 若未全局安装 `rulecast`，将上述命令中的 `rulecast ...` 替换为 `npx rulecast ...` 即可等价执行。
+> 若未全局安装 CLI，也可通过 `npx @linglab/rulecast <command>` 零安装执行任意命令（例如 `npx @linglab/rulecast init --common --agents cursor,claude,codex --yes`）。
 
 ---
 
@@ -431,7 +435,7 @@ npm start -- --help
 - `npm run test:coverage`：运行单元与集成测试覆盖率检查。
 - `npm run pack:check`：构建并校验 npm 发布包内容与无源码路径泄漏契约。
 
-`npm pack` 会通过 `prepack` 自动触发构建；`npm publish` 会通过 `prepublishOnly` 自动执行完整类型、Lint、测试、覆盖率与包契约检查。
+`npm pack` 会通过 `prepack` 自动触发构建；`npm publish --access public` 会通过 `prepublishOnly` 自动执行完整类型、Lint、测试、覆盖率与包契约检查。
 
 ---
 

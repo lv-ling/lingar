@@ -61,10 +61,41 @@ test('config supports optional framework (omitted or none) and domain root paths
   ])
 })
 
+test('config validates built-in react, nextjs, tailwindcss and unocss selections', () => {
+  const reactConfig = validateConfig({
+    version: 1,
+    ruleLanguage: 'zh-CN',
+    domains: {
+      frontend: { language: 'typescript', framework: 'react', modules: ['vite', 'tailwindcss'] },
+    },
+    agents: ['cursor'],
+    customRulesDir: '.rulecast/rules/custom',
+  })
+  assert.deepEqual(explicitModulesFromConfig(reactConfig), [
+    'frontend.react',
+    'frontend.tailwindcss',
+    'frontend.vite',
+  ])
+
+  const nextConfig = validateConfig({
+    version: 1,
+    ruleLanguage: 'zh-CN',
+    domains: {
+      frontend: { language: 'typescript', framework: 'nextjs', modules: ['unocss'] },
+    },
+    agents: ['cursor'],
+    customRulesDir: '.rulecast/rules/custom',
+  })
+  assert.deepEqual(explicitModulesFromConfig(nextConfig), [
+    'frontend.nextjs',
+    'frontend.unocss',
+  ])
+})
+
 test('config validates multi-language and multi-framework extensions from catalog metadata without validator rewrites', () => {
   const base = loadCatalogSync()
   const extendedCatalog = validateCatalog({
-    version: '1.5.0-test',
+    version: '1.6.0-test',
     domains: {
       frontend: {
         defaultLanguage: 'typescript',
@@ -73,8 +104,8 @@ test('config validates multi-language and multi-framework extensions from catalo
           typescript: {
             moduleId: 'frontend.typescript',
             frameworks: {
-              vue: 'frontend.vue',
-              react: 'frontend.react',
+              ...base.domains.frontend.languages.typescript!.frameworks,
+              svelte: 'frontend.svelte',
             },
           },
         },
@@ -97,15 +128,15 @@ test('config validates multi-language and multi-framework extensions from catalo
     modules: [
       ...base.modules,
       {
-        id: 'frontend.react',
+        id: 'frontend.svelte',
         version: '1.0.0',
         status: 'stable',
-        rulePath: 'frontend/react/core/framework.md',
-        globs: ['**/src/**/*.tsx'],
+        rulePath: 'frontend/svelte/core/framework.md',
+        globs: ['**/src/**/*.svelte'],
         requires: ['frontend.typescript'],
         conflicts: ['frontend.vue'],
         overlaps: [],
-        description: 'React 框架约定',
+        description: 'Svelte 框架约定',
       },
       {
         id: 'backend.go',
@@ -136,7 +167,7 @@ test('config validates multi-language and multi-framework extensions from catalo
     version: 1,
     ruleLanguage: 'zh-CN',
     domains: {
-      frontend: { language: 'typescript', framework: 'react', modules: ['axios'] },
+      frontend: { language: 'typescript', framework: 'svelte', modules: ['axios'] },
       backend: { language: 'go', framework: 'gin', modules: ['redis', 'openapi'] },
     },
     agents: ['cursor'],
@@ -148,7 +179,7 @@ test('config validates multi-language and multi-framework extensions from catalo
     'backend.openapi',
     'backend.redis',
     'frontend.axios',
-    'frontend.react',
+    'frontend.svelte',
   ])
 
   const securityId = inferModuleId('security', extendedCatalog, config)

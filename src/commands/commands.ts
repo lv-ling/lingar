@@ -140,14 +140,16 @@ async function addCommand(options: CommandOptions): Promise<number> {
     const explicitSet = new Set(explicitModulesFromConfig(config, catalog))
     const resolvedSet = new Set(resolveModules(catalog, [...explicitSet], true).resolved)
     const baseIds = baseModuleIds(catalog)
+    const moduleMap = catalogMap(catalog)
     const availableModules = catalog.modules.filter((module) => {
       if (module.status !== 'stable') return false
       if (explicitSet.has(module.id)) return false
       if (baseIds.has(module.id) && resolvedSet.has(module.id)) return false
-      if (module.conflicts.some((conflictId) => resolvedSet.has(conflictId))) return false
       if (module.id.startsWith('backend.') && config.domains.backend !== undefined) {
         if (!isCompatibleBackendLanguage(module.id, config.domains.backend.language, catalog)) return false
       }
+      const candidateClosure = resolveModules(catalog, [module.id], true).resolved
+      if (hasConflictWithActiveSet(candidateClosure, resolvedSet, moduleMap)) return false
       return true
     })
     if (availableModules.length === 0) {
@@ -722,6 +724,7 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
       Object.values(backendLangSpec.frameworks).filter((fwId) => !activeBackendFwClosure.has(fwId)),
     )
 
+    const moduleMap = catalogMap(catalog)
     const moduleOptions: MultiSelectOption<string>[] = []
     for (const module of catalog.modules) {
       if (module.status !== 'stable') continue
@@ -729,13 +732,13 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
         moduleOptions.push({ value: module.id, label: module.id, hint: module.description, selected: true })
       } else if (useFrontend && module.id.startsWith('frontend.') && !baseIds.has(module.id)) {
         const closure = resolveModules(catalog, [module.id], true).resolved
-        if (!closure.some((dep) => disabledFrontendFwIds.has(dep))) {
+        if (!closure.some((dep) => disabledFrontendFwIds.has(dep)) && !hasConflictWithActiveSet(closure, activeFrontendFwClosure, moduleMap)) {
           moduleOptions.push({ value: module.id, label: module.id, hint: module.description })
         }
       } else if (useBackend && module.id.startsWith('backend.') && !baseIds.has(module.id)) {
         if (!isCompatibleBackendLanguage(module.id, backendLanguage, catalog)) continue
         const closure = resolveModules(catalog, [module.id], true).resolved
-        if (!closure.some((dep) => disabledBackendFwIds.has(dep))) {
+        if (!closure.some((dep) => disabledBackendFwIds.has(dep)) && !hasConflictWithActiveSet(closure, activeBackendFwClosure, moduleMap)) {
           moduleOptions.push({ value: module.id, label: module.id, hint: module.description })
         }
       }
@@ -851,17 +854,38 @@ function inferDomainAutoInit(
   }
 
   const langSpec = domainSpec.languages[language]!
+  const directMatch = Object.entries(langSpec.frameworks).find(([, fwModuleId]) => fwModuleId === id)
+  if (directMatch !== undefined) {
+    return { language, framework: directMatch[0], isFrameworkModule: true }
+  }
   const closure = new Set(resolveModules(catalog, [id], true).resolved)
+  const matchedFrameworks = Object.entries(langSpec.frameworks).filter(([, fwModuleId]) => closure.has(fwModuleId))
   let requiredFramework: string | undefined
-  let isFrameworkModule = false
-  for (const [fwKey, fwModuleId] of Object.entries(langSpec.frameworks)) {
-    if (id === fwModuleId) isFrameworkModule = true
-    if (closure.has(fwModuleId)) {
+  let maxDepth = -1
+  for (const [fwKey, fwModuleId] of matchedFrameworks) {
+    const depth = resolveModules(catalog, [fwModuleId], true).resolved.length
+    if (depth > maxDepth) {
+      maxDepth = depth
       requiredFramework = fwKey
-      break
     }
   }
-  return { language, framework: requiredFramework, isFrameworkModule }
+  return { language, framework: requiredFramework, isFrameworkModule: false }
+}
+
+function hasConflictWithActiveSet(
+  candidateClosure: string[],
+  activeSet: Set<string>,
+  moduleMap: Map<string, Catalog['modules'][number]>,
+): boolean {
+  for (const candidateId of candidateClosure) {
+    const candidateModule = moduleMap.get(candidateId)
+    if (candidateModule?.conflicts.some((conflictId) => activeSet.has(conflictId)) === true) return true
+  }
+  for (const activeId of activeSet) {
+    const activeModule = moduleMap.get(activeId)
+    if (activeModule?.conflicts.some((conflictId) => candidateClosure.includes(conflictId)) === true) return true
+  }
+  return false
 }
 
 export function addModuleToConfig(

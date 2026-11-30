@@ -26,7 +26,7 @@ const HELP = `RuleCast ${VERSION}
   --frontend                      启用前端领域规则
   --backend                       启用后端领域规则
   --frontend-language <lang>      前端语言（默认 typescript）
-  --frontend-framework <fw|none>  前端框架（默认 vue，none 表示仅语言基线）
+  --frontend-framework <fw|none>  前端框架（vue | react | nextjs | none，默认 vue）
   --frontend-root <path>          前端子目录范围（如 apps/web，仅项目模式）
   --backend-language <lang>       后端语言（默认 java）
   --backend-framework <fw|none>   后端框架（默认 spring-boot，none 表示仅语言基线）

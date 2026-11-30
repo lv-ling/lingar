@@ -176,7 +176,7 @@ test('rule and target management commands handle short names without ambiguity a
   assert.equal(run(project, ['remove', 'redis', '--yes']).status, 0)
   assert.equal(run(project, ['update', '--yes']).status, 0)
   const manifest = JSON.parse(await readFile(path.join(project, '.rulecast/manifest.json'), 'utf8')) as { catalog: { version: string }; explicitModules: string[] }
-  assert.equal(manifest.catalog.version, '1.4.1')
+  assert.equal(manifest.catalog.version, '1.5.0')
   assert.ok(!manifest.explicitModules.includes('backend.java.mybatis-plus'))
   assert.ok(!manifest.explicitModules.includes('backend.java.redis'))
   assert.ok(manifest.explicitModules.includes('common.security'))
@@ -231,7 +231,7 @@ test('target sync preserves the catalog lock and update changes it explicitly', 
   const update = run(project, ['update', '--yes', '--force'])
   assert.equal(update.status, 0, update.stderr)
   const updated = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
-  assert.equal(updated.catalog.version, '1.4.1')
+  assert.equal(updated.catalog.version, '1.5.0')
 })
 
 test('v1.3 to v1.4 rulecast update migrates redis and openapi split rules transactionally', async () => {
@@ -298,7 +298,7 @@ test('v1.3 to v1.4 rulecast update migrates redis and openapi split rules transa
     resolvedModules: string[]
   }
   assert.equal(manifest.generator.name, 'rulecast')
-  assert.equal(manifest.catalog.version, '1.4.1')
+  assert.equal(manifest.catalog.version, '1.5.0')
   assert.ok(manifest.resolvedModules.includes('backend.redis'))
   assert.ok(manifest.resolvedModules.includes('backend.openapi'))
   assert.equal(run(project, ['diff']).status, 0)
@@ -509,4 +509,54 @@ test('global conflict and isolation checks protect disk and prevent cross-scope 
   const accidentalGlobalInitOnProject = runGlobal(project, ['init', '-g', '--common', '--agents', 'cursor', '--yes'])
   assert.equal(accidentalGlobalInitOnProject.status, 1)
   assert.match(accidentalGlobalInitOnProject.stderr, /CONFIG_INVALID/u)
+})
+
+test('react, nextjs, tailwindcss and unocss stacks generate rules cleanly and enforce mutual exclusions', async () => {
+  const nextProject = await mkdtemp(path.join(tmpdir(), 'rulecast-nextjs-tailwind-'))
+  const nextInit = run(nextProject, [
+    'init',
+    '--common',
+    '--frontend',
+    '--frontend-framework', 'nextjs',
+    '--modules', 'frontend.tailwindcss',
+    '--agents', 'cursor,codex,claude,qoder,vscode',
+    '--with-deps',
+    '--yes',
+  ])
+  assert.equal(nextInit.status, 0, nextInit.stderr)
+  assert.match(await readFile(path.join(nextProject, '.cursor/rules/rulecast-frontend-nextjs-app-router.mdc'), 'utf8'), /await params/u)
+  assert.match(await readFile(path.join(nextProject, '.claude/rules/rulecast/frontend-react-components.md'), 'utf8'), /React 19/u)
+  assert.match(await readFile(path.join(nextProject, '.github/instructions/rulecast-frontend-tailwindcss.instructions.md'), 'utf8'), /Tailwind CSS/u)
+  assert.equal(run(nextProject, ['diff']).status, 0)
+  assert.equal(run(nextProject, ['doctor']).status, 0)
+
+  // Adding UnoCSS alongside Tailwind CSS must fail with MODULE_CONFLICT
+  const conflictUno = run(nextProject, ['add', 'unocss', '--yes'])
+  assert.equal(conflictUno.status, 1)
+  assert.match(conflictUno.stderr, /MODULE_CONFLICT/u)
+
+  // Adding Vite alongside Next.js must fail with MODULE_CONFLICT
+  const conflictVite = run(nextProject, ['add', 'vite', '--yes'])
+  assert.equal(conflictVite.status, 1)
+  assert.match(conflictVite.stderr, /MODULE_CONFLICT/u)
+
+  // React + Vite + UnoCSS SPA succeeds, while mixing Vue Pinia fails with MODULE_CONFLICT
+  const reactProject = await mkdtemp(path.join(tmpdir(), 'rulecast-react-unocss-'))
+  const reactInit = run(reactProject, [
+    'init',
+    '--frontend',
+    '--frontend-framework', 'react',
+    '--modules', 'frontend.vite,frontend.unocss',
+    '--agents', 'cursor',
+    '--with-deps',
+    '--yes',
+  ])
+  assert.equal(reactInit.status, 0, reactInit.stderr)
+  assert.match(await readFile(path.join(reactProject, '.cursor/rules/rulecast-frontend-react-hooks-state.mdc'), 'utf8'), /useEffect/u)
+  assert.match(await readFile(path.join(reactProject, '.cursor/rules/rulecast-frontend-unocss.mdc'), 'utf8'), /@unocss\/postcss/u)
+  assert.equal(run(reactProject, ['doctor']).status, 0)
+
+  const conflictPinia = run(reactProject, ['add', 'pinia', '--with-deps', '--yes'])
+  assert.equal(conflictPinia.status, 1)
+  assert.match(conflictPinia.stderr, /MODULE_CONFLICT/u)
 })

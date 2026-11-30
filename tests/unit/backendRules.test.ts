@@ -10,7 +10,7 @@ test('every official rule has reviewable structure, concrete examples, and no re
   const catalog = await loadCatalog()
   const definitions = catalog.modules.flatMap(resolveCatalogRules)
 
-  assert.ok(definitions.length >= 57)
+  assert.ok(definitions.length >= 69)
   assert.equal(new Set(definitions.map((rule) => rule.id)).size, definitions.length)
   assert.equal(new Set(definitions.map((rule) => rule.rulePath)).size, definitions.length)
 
@@ -45,7 +45,7 @@ test('shared frontend and shared backend rules remain framework-neutral and lang
   const sharedFrontend = catalog.modules
     .flatMap(resolveCatalogRules)
     .filter((definition) => definition.rulePath.startsWith('frontend/shared/'))
-  assert.ok(sharedFrontend.length >= 8)
+  assert.ok(sharedFrontend.length >= 9)
   for (const definition of sharedFrontend) {
     const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
     assert.doesNotMatch(content, /@vitejs\/plugin-vue/u, `${definition.id} must not hardcode Vue Vite plugin`)
@@ -53,52 +53,76 @@ test('shared frontend and shared backend rules remain framework-neutral and lang
   }
 })
 
-test('realistic full-stack profiles fit Qoder and Codex context limits with headroom', async () => {
+test('realistic full-stack profiles (Vue+Java and Next.js+Java) fit Qoder and Codex context limits with headroom', async () => {
   const catalog = await loadCatalog()
-  const vueJavaIds = catalog.modules
-    .filter((module) => {
-      if (module.id.startsWith('common.')) return true
-      if (module.id === 'backend.redis' || module.id === 'backend.openapi' || module.id.startsWith('backend.java')) return true
-      if (module.id.startsWith('frontend.')) {
-        const closure = resolveModules(catalog, [module.id], true).resolved
-        return !closure.includes('frontend.react') && !closure.includes('frontend.nextjs')
-      }
-      return false
-    })
-    .map((module) => module.id)
-
-  const resolvedIds = resolveModules(catalog, vueJavaIds, true).resolved
   const moduleById = new Map(catalog.modules.map((module) => [module.id, module]))
-  const definitions = resolvedIds.flatMap((id) => resolveCatalogRules(moduleById.get(id)!))
 
-  const rules: RuleSource[] = await Promise.all(definitions.map(async (definition) => {
-    const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
-    return {
-      id: definition.id,
-      title: /^# (.+)$/mu.exec(content)?.[1] ?? definition.id,
-      description: definition.description,
-      globs: definition.globs,
-      content,
-      source: `${definition.id}@${catalog.version}`,
-      custom: false,
-    }
-  }))
+  const profiles: Array<{ name: string; explicitIds: string[] }> = [
+    {
+      name: 'Vue 3 + UnoCSS + Java Spring Boot',
+      explicitIds: catalog.modules
+        .filter((module) => {
+          if (module.id.startsWith('common.')) return true
+          if (module.id === 'backend.redis' || module.id === 'backend.openapi' || module.id.startsWith('backend.java')) return true
+          if (module.id === 'frontend.tailwindcss') return false
+          if (module.id.startsWith('frontend.')) {
+            const closure = resolveModules(catalog, [module.id], true).resolved
+            return !closure.includes('frontend.react') && !closure.includes('frontend.nextjs')
+          }
+          return false
+        })
+        .map((module) => module.id),
+    },
+    {
+      name: 'Next.js + React + Tailwind CSS + Java Spring Boot',
+      explicitIds: catalog.modules
+        .filter((module) => {
+          if (module.id.startsWith('common.')) return true
+          if (module.id === 'backend.redis' || module.id === 'backend.openapi' || module.id.startsWith('backend.java')) return true
+          if (module.id === 'frontend.unocss' || module.id === 'frontend.vite') return false
+          if (module.id.startsWith('frontend.')) {
+            const closure = resolveModules(catalog, [module.id], true).resolved
+            return !closure.includes('frontend.vue')
+          }
+          return false
+        })
+        .map((module) => module.id),
+    },
+  ]
 
-  const files = renderAgentFiles(['qoder', 'codex', 'claude'], rules)
-  const qoderSize = files
-    .filter((file) => file.path.startsWith('.qoder/rules/'))
-    .reduce((total, file) => total + file.content.length, 0)
-  const agents = files.find((file) => file.path === 'AGENTS.md')
-  const claudeRoot = files.find((file) => file.path === 'CLAUDE.md')
+  for (const profile of profiles) {
+    const resolvedIds = resolveModules(catalog, profile.explicitIds, true).resolved
+    const definitions = resolvedIds.flatMap((id) => resolveCatalogRules(moduleById.get(id)!))
 
-  assert.ok(qoderSize < 90_000, `Expected slimmed Vue+Java Qoder size < 90,000, got ${qoderSize}`)
-  assert.ok(agents)
-  assert.ok(Buffer.byteLength(agents.content, 'utf8') < 32 * 1024)
-  assert.ok(claudeRoot)
-  assert.ok(Buffer.byteLength(claudeRoot.content, 'utf8') < 6 * 1024)
+    const rules: RuleSource[] = await Promise.all(definitions.map(async (definition) => {
+      const content = await readFile(path.join(RULES_ROOT, definition.rulePath), 'utf8')
+      return {
+        id: definition.id,
+        title: /^# (.+)$/mu.exec(content)?.[1] ?? definition.id,
+        description: definition.description,
+        globs: definition.globs,
+        content,
+        source: `${definition.id}@${catalog.version}`,
+        custom: false,
+      }
+    }))
 
-  const globalFiles = renderAgentFiles(['qoder', 'codex'], rules, 'global')
-  const globalCodexAgents = globalFiles.find((file) => file.path === '.codex/AGENTS.md')
-  assert.ok(globalCodexAgents)
-  assert.ok(Buffer.byteLength(globalCodexAgents.content, 'utf8') < 32 * 1024)
+    const files = renderAgentFiles(['qoder', 'codex', 'claude'], rules)
+    const qoderSize = files
+      .filter((file) => file.path.startsWith('.qoder/rules/'))
+      .reduce((total, file) => total + file.content.length, 0)
+    const agents = files.find((file) => file.path === 'AGENTS.md')
+    const claudeRoot = files.find((file) => file.path === 'CLAUDE.md')
+
+    assert.ok(qoderSize < 95_000, `Expected ${profile.name} Qoder size < 95,000, got ${qoderSize}`)
+    assert.ok(agents)
+    assert.ok(Buffer.byteLength(agents.content, 'utf8') < 32 * 1024, `${profile.name} AGENTS.md exceeded 32 KiB`)
+    assert.ok(claudeRoot)
+    assert.ok(Buffer.byteLength(claudeRoot.content, 'utf8') < 6 * 1024, `${profile.name} CLAUDE.md exceeded 6 KiB`)
+
+    const globalFiles = renderAgentFiles(['qoder', 'codex'], rules, 'global')
+    const globalCodexAgents = globalFiles.find((file) => file.path === '.codex/AGENTS.md')
+    assert.ok(globalCodexAgents)
+    assert.ok(Buffer.byteLength(globalCodexAgents.content, 'utf8') < 32 * 1024)
+  }
 })

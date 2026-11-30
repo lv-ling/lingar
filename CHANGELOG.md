@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- 扩展现代前端规则生态（官方规则目录升级至 `v1.5.0`，共 **27 个模块 / 69 份聚焦规则**）：
+  - 新增 **`frontend.react`**（6 份规则：`components`、`hooks-state`、`performance`、`project-structure`、`accessibility`、`testing`）：覆盖 React 19 `ref` prop、禁止渲染体嵌套定义子组件、三元条件防数字 `0` 渲染、渲染期派生状态（禁用 `useEffect` 同步派生）、`startTransition`/`useDeferredValue`、`useRef` 瞬态值、`<button type="button">`、`useId` 及 React Testing Library 行为测试。
+  - 新增 **`frontend.nextjs`**（5 份规则：`app-router`、`server-client-boundary`、`data-fetching-caching`、`server-actions-route-handlers`、`performance-metadata`）：依赖 `frontend.react` 并自动传递 `frontend.typescript`，覆盖 Next.js 15+ 异步 `params`/`searchParams`/`cookies()`/`headers()`、RSC `'use client'` 叶子下沉与 `server-only`、消除服务端串行瀑布流与 `React.cache()` / `<Suspense>` 流式渲染、Server Actions 独立认证/租户授权/Schema 校验与 `after()`、`next/image` / `next/font` / `next/dynamic` 与 Metadata 契约。
+  - 新增 **`frontend.tailwindcss`**（`frontend/shared/tailwindcss/style.md`）：跨 React / Next.js / Vue 通用，覆盖 Tailwind CSS v4（`@import "tailwindcss"` + `@theme`）与 v3（`tailwind.config.*`）版本对齐、静态完整类名提取、`clsx` + `tailwind-merge`（`cn()`）变体合并与语义设计 token。
+  - 升级 **`frontend.unocss`** 并建立对称互斥保护：补齐 Vite（`@unocss/vite` `content.pipeline`）与 Next.js / PostCSS（`@unocss/postcss` + `content.filesystem`）双栈指引，并与 `frontend.tailwindcss` 互设 `conflicts`；同步建立 `frontend.vue` 与 `frontend.react`/`frontend.nextjs` 互斥，以及 `frontend.nextjs` 与 `frontend.vite` 互斥。
+- 升级交互式 CLI 元框架与互斥过滤能力：`rulecast init` 与 `rulecast add` 自动按当前选定框架的依赖闭包与互斥声明过滤冲突模块（如选择 Next.js 时自动隐藏 Vite 与 Vue 专属模块，启用 Tailwind CSS 后自动隐藏 UnoCSS），并修正 `inferDomainAutoInit` 对元框架（如 `frontend.nextjs`）的精准推断。
+
 ## 1.1.1
 
 - 全面修正规则库（官方规则目录升级至 `v1.4.1`）中的 9 处 P0 技术与示例缺陷：修复 MyBatis-Plus `update(null, wrapper)` 导致 `@Version` 乐观锁与自动填充静默失效、补充多租户/逻辑删除前置注入 `WHERE` 后 `BlockAttackInnerInterceptor` 对空业务条件失明的防护断言、区分 Java 17 与 Java 21+ `switch` 类型模式匹配语法基线与 POJO 布尔字段禁 `is` 前缀约定、阐明 Redisson 传入正数 `leaseTime` 关闭 Watchdog 续期的互斥边界、补充 JDK 21+ 虚拟线程防 pinning 与禁池化红线、修复 Vue `watch` 取消请求未捕获 `AbortError`、去除 `watchEffect` 冗余 `onScopeDispose` 与 SSR 未保护 `document` 访问、修正异步交互按钮响应式 `loading` 状态、补充 Pinia Setup Store 无内置 `$reset()` 警示，以及修正 UnoCSS `content.pipeline` 机制描述与 Vite 共享规则框架中立化。

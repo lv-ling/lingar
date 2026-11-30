@@ -1,6 +1,6 @@
 # RuleCast (`rulecast`)
 
-**RuleCast** 是按需选择并安全同步 AI 编码技术规则的声明式 CLI 工具。它内置版本化官方规则目录（当前 `catalog v1.4.0`，涵盖 **24 个模块 / 57 份聚焦规则**），通过确定性渲染、SHA-256 漂移保护、共享文件受管区块保留与事务日志回滚机制，同时支持**项目级作用域（默认 / `--cwd`）**与**用户级全局作用域（`-g` / `--global`）**，一键适配 **Cursor**、**Codex**、**Claude Code**、**Qoder** 与 **VS Code / GitHub Copilot**。
+**RuleCast** 是按需选择并安全同步 AI 编码技术规则的声明式 CLI 工具。它内置版本化官方规则目录（当前 `catalog v1.5.0`，涵盖 **27 个模块 / 69 份聚焦规则**），通过确定性渲染、SHA-256 漂移保护、共享文件受管区块保留与事务日志回滚机制，同时支持**项目级作用域（默认 / `--cwd`）**与**用户级全局作用域（`-g` / `--global`）**，一键适配 **Cursor**、**Codex**、**Claude Code**、**Qoder** 与 **VS Code / GitHub Copilot**。
 
 - **按需裁剪**：只生成显式选择的模块及其必需依赖，不把未选技术栈塞进上下文。
 - **双作用域隔离**：项目规范落盘仓库目录，个人通用基线通过 `-g` / `--global` 落盘 `~` 用户目录，严格防串写。
@@ -13,7 +13,7 @@
 2. [项目级 vs 全局级（`-g` / `--global`）与各编辑器输出路径](#2-项目级-vs-全局级-g----global与各编辑器输出路径)
 3. [命令详解（8 大核心命令）](#3-命令详解8-大核心命令)
 4. [选项参数速查表与安全模型](#4-选项参数速查表与安全模型)
-5. [内置官方模块清单（Catalog `v1.4.0`）](#5-内置官方模块清单catalog-v140)
+5. [内置官方模块清单（Catalog `v1.5.0`）](#5-内置官方模块清单catalog-v150)
 6. [项目自定义规则与覆盖机制](#6-项目自定义规则与覆盖机制)
 7. [本地开发与贡献](#7-本地开发与贡献)
 8. [规格文档链接](#8-规格文档链接)
@@ -119,7 +119,7 @@ RuleCast 提供**项目级（`project`）**与**全局级（`global`）**两种�
 | `rulecast init` | 写入（事务） | 交互式（`↑/↓` + `Space` + `Enter`）或命令行初始化作用域、领域、语言/框架、模块与目标 Agent |
 | `rulecast add [modules...]` | 写入（事务） | 交互式多选或批量添加显式模块（支持自动补齐依赖与跨领域初始化）并增量同步产物 |
 | `rulecast remove [modules...]` | 写入（事务） | 交互式多选或批量移除显式模块并清理不再被依赖的受管文件 |
-| `rulecast list` | 只读 | 列出全部 24 个官方模块及当前 `enabled` / `available` 状态 |
+| `rulecast list` | 只读 | 列出全部 27 个官方模块及当前 `enabled` / `available` 状态 |
 | `rulecast target <subcmd>` | 读 / 写 | 查看（`list`）、交互式/批量新增（`add`）、移除（`remove`）或按锁定版本重建（`sync`）目标 Agent |
 | `rulecast diff` | 只读 | 对比期望状态与磁盘实际文件，输出 `ADD/MODIFY/DELETE/SKIP` 计划（适合 CI 漂移门禁） |
 | `rulecast doctor` | 只读 | 全面诊断配置、manifest 版本锁、SHA-256 哈希、自定义规则与文件漂移 |
@@ -147,7 +147,13 @@ rulecast init \
   --agents cursor,codex \
   --with-deps --yes
 
-# 无特定框架前端 / 后端项目（--frontend-framework none 仅启用 TypeScript 基线 + shared 模块，不引入 Vue）
+# React / Next.js + Tailwind CSS 前端项目（自动补齐 frontend.react 与 frontend.typescript）
+rulecast init --common --frontend --frontend-framework nextjs \
+  --modules frontend.tailwindcss \
+  --agents cursor,claude,codex \
+  --with-deps --yes
+
+# 无特定框架前端 / 后端项目（--frontend-framework none 仅启用 TypeScript 基线 + shared 模块，不引入框架）
 rulecast init --frontend --frontend-framework none \
   --modules frontend.vite,frontend.axios,frontend.storage \
   --agents cursor,claude \
@@ -293,7 +299,7 @@ rulecast update -g --yes
 | `--common` | `init` | `false` | 启用跨栈通用领域（未通过 `--modules` 指定具体通用模块时默认启用全部 `stable` 的 `common.*` 模块） |
 | `--frontend` | `init` | `false` | 启用前端领域规则 |
 | `--frontend-language <lang>` | `init` | `typescript` | 指定前端语言（当前支持 `typescript`） |
-| `--frontend-framework <fw\|none>` | `init` | `vue` | 指定前端框架（支持 `vue`，或传 `none` 仅启用语言基线与所选 `shared` 模块） |
+| `--frontend-framework <fw\|none>` | `init` | `vue` | 指定前端框架（支持 `vue`、`react`、`nextjs`，或传 `none` 仅启用语言基线与所选 `shared` 模块） |
 | `--frontend-root <path>` | `init`（仅项目模式） | — | 限定前端官方规则匹配范围的相对 POSIX 子目录（如 `apps/web`） |
 | `--backend` | `init` | `false` | 启用后端领域规则 |
 | `--backend-language <lang>` | `init` | `java` | 指定后端语言（当前支持 `java`） |
@@ -306,7 +312,7 @@ rulecast update -g --yes
 | `--rule-language <locale>` | `init` | `zh-CN` | 规则文档语言（当前固定为 `zh-CN`） |
 | `--debug` | 全局 | `false` | 发生未预期错误时在 stderr 输出底层堆栈与内部原因 |
 | `-h, --help` | 全局 | `false` | 显示 CLI 帮助信息并以 `0` 退出 |
-| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.1.0`）并以 `0` 退出 |
+| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.2.0`）并以 `0` 退出 |
 
 ### 4.2 安全写入模型与退出码约定
 
@@ -326,33 +332,36 @@ rulecast update -g --yes
 
 ---
 
-## 5. 内置官方模块清单（Catalog `v1.4.0`）
+## 5. 内置官方模块清单（Catalog `v1.5.0`）
 
-官方规则采用对称可扩展的 4 层目录架构（`rules/common/`、`rules/frontend/{shared,vue}/`、`rules/backend/{shared,java}/`），当前 `v1.4.0` 共包含 **24 个正式模块**，展开为 **57 份按 `globs` 聚焦生效的规则文档**。
+官方规则采用对称可扩展的 4 层目录架构（`rules/common/`、`rules/frontend/{shared,vue,react,nextjs}/`、`rules/backend/{shared,java}/`），当前 `v1.5.0` 共包含 **27 个正式模块**，展开为 **69 份按 `globs` 聚焦生效的规则文档**。
 
 ### 5.1 跨栈通用模块（`common.*`：2 个模块 / 2 份规则）
 
 | Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 说明 |
 | --- | --- | :---: | --- | --- |
 | `common.security` | `security` | 1 | 无 | 跨技术栈密钥零硬编码、允许列表脱敏与外部输入边界校验约定 |
-| `common.git` | `git` | 1 | 无 | 跨技术栈原子提交、Conventional Commits、分支卫生与锁文件一致性约定 |
+| `common.git` | `git` | 1 | 无 | 跨技术栈原子提交、提交信息风格继承、分支卫生与锁文件一致性约定 |
 
-### 5.2 前端模块（`frontend.*`：12 个模块 / 19 份规则）
+### 5.2 前端模块（`frontend.*`：15 个模块 / 31 份规则）
 
-| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 说明 |
-| --- | --- | :---: | --- | --- |
-| `frontend.typescript` | `typescript` | 1 | 无 | TypeScript 类型、模块和错误处理约定（`--frontend` 默认语言基线） |
-| `frontend.vue` | `vue` | 8 | `frontend.typescript` | Vue 3 框架、项目结构、组件、响应式、组合式函数、可访问性、性能与测试约定（`--frontend` 默认框架） |
-| `frontend.vite` | `vite` | 1 | `frontend.typescript` | Vite 构建、环境变量与资源约定 |
-| `frontend.vue-router` | `vue-router` | 1 | `frontend.vue` | Vue Router 路由、守卫和元信息约定 |
-| `frontend.axios` | `axios` | 1 | `frontend.typescript` | Axios 实例、错误归一化与请求生命周期 |
-| `frontend.pinia` | `pinia` | 1 | `frontend.vue` | Pinia store 状态和副作用边界 |
-| `frontend.element-plus` | `element-plus` | 1 | `frontend.vue` | Element Plus 表单、反馈和危险操作约定 |
-| `frontend.unocss` | `unocss` | 1 | `frontend.typescript` | UnoCSS 原子类、shortcuts 和主题约定 |
-| `frontend.echarts` | `echarts` | 1 | `frontend.typescript` | ECharts 生命周期、数据和可访问性约定 |
-| `frontend.i18n` | `i18n` | 1 | `frontend.typescript` | 前端文案、locale、格式化、回退和翻译资源约定 |
-| `frontend.storage` | `storage` | 1 | `frontend.typescript` | 浏览器存储选型、版本、迁移、安全和容量约定 |
-| `frontend.interaction` | `interaction` | 1 | `frontend.typescript` | 异步按钮、语义操作、危险确认和通用交互反馈约定 |
+| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 互斥 (`conflicts`) | 说明 |
+| --- | --- | :---: | --- | --- | --- |
+| `frontend.typescript` | `typescript` | 1 | 无 | 无 | TypeScript 类型、模块和错误处理约定（`--frontend` 默认语言基线） |
+| `frontend.vue` | `vue` | 8 | `frontend.typescript` | `frontend.react`, `frontend.nextjs` | Vue 3 框架、项目结构、组件、响应式、组合式函数、可访问性、性能与测试约定（`--frontend` 默认框架） |
+| `frontend.react` | `react` | 6 | `frontend.typescript` | `frontend.vue` | React 19 组件契约、Hooks 状态、并发性能、目录结构、无障碍与测试约定 |
+| `frontend.nextjs` | `nextjs` | 5 | `frontend.react` | `frontend.vue`, `frontend.vite` | Next.js 15+ App Router、RSC 边界、并行获取与缓存、Server Actions 安全与资源 Metadata 约定 |
+| `frontend.vite` | `vite` | 1 | 无 | `frontend.nextjs` | Vite 构建、环境变量与资源约定（跨框架共享） |
+| `frontend.vue-router` | `vue-router` | 1 | `frontend.vue` | 无 | Vue Router 声明式/文件路由、守卫和元信息约定 |
+| `frontend.axios` | `axios` | 1 | 无 | 无 | Axios 实例、错误归一化与请求生命周期（跨框架共享） |
+| `frontend.pinia` | `pinia` | 1 | `frontend.vue` | 无 | Pinia Setup Store 状态、显式 `reset()` 与副作用边界 |
+| `frontend.element-plus` | `element-plus` | 1 | `frontend.vue` | 无 | Element Plus 表单、反馈和危险操作约定 |
+| `frontend.tailwindcss` | `tailwindcss` | 1 | 无 | `frontend.unocss` | Tailwind CSS v3/v4 版本对齐、静态完整类名、`cn()` 变体合并与语义主题（跨框架共享） |
+| `frontend.unocss` | `unocss` | 1 | 无 | `frontend.tailwindcss` | UnoCSS 原子类、shortcuts、Vite/PostCSS 提取管道与主题约定（跨框架共享） |
+| `frontend.echarts` | `echarts` | 1 | 无 | 无 | ECharts 生命周期、按需引入和可访问性约定（跨框架共享） |
+| `frontend.i18n` | `i18n` | 1 | 无 | 无 | 前端文案、locale、格式化、回退和翻译资源约定（跨框架共享） |
+| `frontend.storage` | `storage` | 1 | 无 | 无 | 浏览器存储选型、Token/Cookie 安全、版本迁移和容量约定（跨框架共享） |
+| `frontend.interaction` | `interaction` | 1 | 无 | 无 | 异步按钮、语义操作、危险确认和通用交互反馈约定（跨框架共享） |
 
 ### 5.3 后端跨语言共享与 Java 模块（`backend.*`：10 个模块 / 36 份规则）
 

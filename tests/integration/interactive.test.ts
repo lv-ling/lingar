@@ -86,8 +86,8 @@ test('interactive init supports Step 1 scope switch to global, domain/framework/
     { match: /选择规则初始化范围/u, keys: '\x1b[B\r' },
     // Step 2: Domains -> 'common' is preselected; Down to 'frontend', Space to select, Enter
     { match: /选择要启用的规则领域/u, keys: '\x1b[B \r' },
-    // Step 3: Frontend stack -> Down to 'none' (TypeScript only), Enter
-    { match: /选择前端技术栈/u, keys: '\x1b[B\r' },
+    // Step 3: Frontend stack -> Up arrow wraps to 'none' (TypeScript only), Enter
+    { match: /选择前端技术栈/u, keys: '\x1b[A\r' },
     // Step 4: Modules -> 'common.security' & 'common.git' are preselected; Down twice to 'frontend.vite', Space, Enter
     { match: /选择要安装的规则模块/u, keys: '\x1b[B\x1b[B \r' },
     // Step 5: Agents -> 'claude' was auto-detected in globalHome; also Space on index 0 ('cursor'), Enter
@@ -209,4 +209,49 @@ test('interactive add, remove, and target add/remove work end-to-end with no pos
     (error: unknown) => error instanceof RuleCastError && error.errorCode === 'CANCELLED' && error.exitCode === 2,
   )
   assert.match(await readFile(path.join(project, '.cursor/rules/rulecast-common-security.mdc'), 'utf8'), /跨栈安全基线规则/u)
+})
+
+test('interactive init supports Next.js + Tailwind CSS and filters conflicting Vite, Vue, and UnoCSS modules', async () => {
+  const project = await mkdtemp(path.join(tmpdir(), 'rulecast-tty-nextjs-'))
+  await mkdir(path.join(project, '.cursor'), { recursive: true })
+
+  // Init: select only 'frontend', pick 'nextjs' (index 2: vue -> react -> nextjs), pick 'frontend.tailwindcss' (index 1 after axios), default detected 'cursor', confirm
+  const initTty = createScriptedTty([
+    { match: /选择要启用的规则领域/u, keys: ' \x1b[B \r' },
+    { match: /选择前端技术栈/u, keys: '\x1b[B\x1b[B\r' },
+    { match: /选择要安装的规则模块/u, keys: '\x1b[B \r' },
+    { match: /选择要生成的目标 AI 编辑器/u, keys: '\r' },
+    { match: /确认执行以上写入计划？/u, keys: '\r' },
+  ])
+  assert.equal(
+    await runCommand('init', makeInteractiveOptions(project, initTty, { values: new Map([['cwd', project]]) })),
+    0,
+  )
+
+  const initTranscript = initTty.getTranscript()
+  assert.match(initTranscript, /TypeScript \+ Next\.js/u)
+  assert.match(initTranscript, /frontend\.tailwindcss/u)
+  assert.doesNotMatch(initTranscript, /frontend\.vite/u)
+  assert.doesNotMatch(initTranscript, /frontend\.pinia/u)
+
+  const config = await readConfig(project)
+  assert.equal(config.domains.frontend?.framework, 'nextjs')
+  assert.deepEqual(config.domains.frontend?.modules, ['tailwindcss'])
+  await access(path.join(project, '.cursor/rules/rulecast-frontend-nextjs-app-router.mdc'))
+  await access(path.join(project, '.cursor/rules/rulecast-frontend-react-components.mdc'))
+  await access(path.join(project, '.cursor/rules/rulecast-frontend-tailwindcss.mdc'))
+
+  // Interactive add on Next.js + Tailwind project hides conflicting UnoCSS, Vite, and Vue modules
+  const addInspectTty = createScriptedTty([
+    { match: /选择要新增的规则模块/u, keys: '\x1b' },
+  ])
+  await assert.rejects(
+    runCommand('add', makeInteractiveOptions(project, addInspectTty)),
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'CANCELLED',
+  )
+  const addTranscript = addInspectTty.getTranscript()
+  assert.match(addTranscript, /frontend\.axios/u)
+  assert.doesNotMatch(addTranscript, /frontend\.unocss/u)
+  assert.doesNotMatch(addTranscript, /frontend\.vite/u)
+  assert.doesNotMatch(addTranscript, /frontend\.pinia/u)
 })

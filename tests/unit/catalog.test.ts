@@ -3,23 +3,25 @@ import test from 'node:test'
 import { baseModuleIds, loadCatalog, normalizeModuleId, resolveCatalogRules, resolveModules } from '../../src/catalog/catalog.js'
 import { RuleCastError } from '../../src/errors.js'
 
-test('catalog 1.4.1 contains common, frontend, shared backend and java backend modules', async () => {
+test('catalog 1.5.0 contains common, frontend (vue/react/nextjs/shared), shared backend and java backend modules', async () => {
   const catalog = await loadCatalog()
-  assert.equal(catalog.version, '1.4.1')
+  assert.equal(catalog.version, '1.5.0')
   assert.ok(catalog.modules.filter((module) => module.id.startsWith('common.')).length >= 2)
-  assert.ok(catalog.modules.filter((module) => module.id.startsWith('frontend.')).length >= 12)
+  assert.ok(catalog.modules.filter((module) => module.id.startsWith('frontend.')).length >= 15)
   assert.equal(catalog.modules.filter((module) => module.id === 'backend.redis' || module.id === 'backend.openapi').length, 2)
   assert.ok(catalog.modules.filter((module) => module.id.startsWith('backend.java')).length >= 8)
   assert.equal(new Set(catalog.modules.map((module) => module.id)).size, catalog.modules.length)
   assert.deepEqual([...baseModuleIds(catalog)].sort(), [
     'backend.java',
     'backend.java.spring-boot',
+    'frontend.nextjs',
+    'frontend.react',
     'frontend.typescript',
     'frontend.vue',
   ])
 })
 
-test('4-layer rule paths separate common, frontend/shared vs vue, and backend/shared vs java', async () => {
+test('4-layer rule paths separate common, frontend/shared vs framework trees, and backend/shared vs java', async () => {
   const catalog = await loadCatalog()
   for (const module of catalog.modules) {
     for (const rule of resolveCatalogRules(module)) {
@@ -27,6 +29,10 @@ test('4-layer rule paths separate common, frontend/shared vs vue, and backend/sh
         assert.ok(rule.rulePath.startsWith('common/'), rule.rulePath)
       } else if (['frontend.vue', 'frontend.vue-router', 'frontend.pinia', 'frontend.element-plus'].includes(module.id)) {
         assert.ok(rule.rulePath.startsWith('frontend/vue/'), rule.rulePath)
+      } else if (module.id === 'frontend.react') {
+        assert.ok(rule.rulePath.startsWith('frontend/react/'), rule.rulePath)
+      } else if (module.id === 'frontend.nextjs') {
+        assert.ok(rule.rulePath.startsWith('frontend/nextjs/'), rule.rulePath)
       } else if (module.id.startsWith('frontend.')) {
         assert.ok(rule.rulePath.startsWith('frontend/shared/'), rule.rulePath)
       } else if (module.id === 'backend.redis' || module.id === 'backend.openapi') {
@@ -35,6 +41,36 @@ test('4-layer rule paths separate common, frontend/shared vs vue, and backend/sh
         assert.ok(rule.rulePath.startsWith('backend/java/'), rule.rulePath)
       }
     }
+  }
+})
+
+test('react, nextjs, tailwindcss and unocss enforce dependency closures and symmetric conflicts', async () => {
+  const catalog = await loadCatalog()
+  const reactRules = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.react')!)
+  const nextRules = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.nextjs')!)
+  assert.equal(reactRules.length, 6)
+  assert.equal(nextRules.length, 5)
+
+  const nextResolution = resolveModules(catalog, ['frontend.nextjs', 'frontend.tailwindcss'], true)
+  assert.deepEqual(nextResolution.resolved.sort(), [
+    'frontend.nextjs',
+    'frontend.react',
+    'frontend.tailwindcss',
+    'frontend.typescript',
+  ])
+  assert.deepEqual(nextResolution.addedDependencies, ['frontend.react', 'frontend.typescript'])
+
+  for (const conflictingPair of [
+    ['frontend.vue', 'frontend.react'],
+    ['frontend.pinia', 'frontend.react'],
+    ['frontend.nextjs', 'frontend.vite'],
+    ['frontend.tailwindcss', 'frontend.unocss'],
+  ]) {
+    assert.throws(
+      () => resolveModules(catalog, conflictingPair, true),
+      (error: unknown) => error instanceof RuleCastError && error.errorCode === 'MODULE_CONFLICT',
+      `Expected MODULE_CONFLICT for ${conflictingPair.join(' + ')}`,
+    )
   }
 })
 

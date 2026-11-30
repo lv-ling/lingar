@@ -9,7 +9,7 @@
 - 保持单一清晰的 `uno.config.*` 入口，显式声明 `presets`（如 `presetWind3` / `presetWind4`）与 `transformers`：
   - **Vite 栈（Vue / React SPA）**：`@unocss/vite` 默认通过构建模块图的 `content.pipeline` 自动提取类名，在入口导入 `virtual:uno.css`，仅当需扫描模块图之外的外部模板时按需配置 `content.filesystem`。
   - **Next.js / PostCSS 栈**：通过 `@unocss/postcss` 在全局 CSS 写入 `@unocss all;`（或按层指令），并在 `uno.config.*` 的 `content.filesystem` 中精准限定 `app/**`、`components/**`、`src/**` 等源码目录（严禁扫描 `node_modules` 或 `.next`/`dist`）。
-- 颜色、字号、间距、圆角、阴影与断点统一映射语义化 `theme` token（如 `primary`、`surface`、`danger`）及 CSS 变量，暗色与多品牌切换由 token 驱动；严禁在同一产物中与 Tailwind CSS 混用多套原子化 CSS 引擎。
+- 颜色、字号、间距、圆角、阴影与断点统一映射语义化 `theme` token（如 `primary`、`surface`、`danger`）及 CSS 变量，暗色与多品牌切换由 token 驱动；同一前端子应用内避免与 Tailwind CSS 混用，多应用或全局规则下按各自配置文件分别生效。
 - 明确 `preflights` 与 CSS `layers` 层叠顺序，与组件库共存时通过主题变量对齐优先级，禁止滥用 `!important`。
 
 ## 静态类名映射、Shortcuts 与可访问性

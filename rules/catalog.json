@@ -117,8 +117,8 @@
         }
       ],
       "requires": ["frontend.typescript"],
-      "conflicts": ["frontend.react", "frontend.nextjs"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.react", "frontend.nextjs"],
       "description": "Vue 3 框架、项目结构、组件与工程质量约定"
     },
     {
@@ -164,8 +164,8 @@
         }
       ],
       "requires": ["frontend.typescript"],
-      "conflicts": ["frontend.vue"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.vue"],
       "description": "React 19 组件、Hooks 状态、并发性能、目录结构与测试约定"
     },
     {
@@ -205,8 +205,8 @@
         }
       ],
       "requires": ["frontend.react"],
-      "conflicts": ["frontend.vue", "frontend.vite"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.vue", "frontend.vite"],
       "description": "Next.js 15+ App Router、RSC 边界、并行获取缓存与 Server Actions 安全约定"
     },
     {
@@ -215,8 +215,8 @@
       "status": "stable",
       "rulePath": "frontend/shared/vite/build.md",
       "requires": [],
-      "conflicts": ["frontend.nextjs"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.nextjs"],
       "globs": ["**/vite.config.*", "**/vitest.config.*", "**/index.html", "**/.env*", "**/env.d.ts", "**/src/env.d.ts"],
       "description": "Vite 构建、环境变量与资源约定"
     },
@@ -270,8 +270,8 @@
       "status": "stable",
       "rulePath": "frontend/shared/tailwindcss/style.md",
       "requires": [],
-      "conflicts": ["frontend.unocss"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.unocss"],
       "globs": ["**/tailwind.config.*", "**/postcss.config.*", "**/src/**/*.vue", "**/src/**/*.tsx", "**/src/**/*.jsx", "**/app/**/*.tsx", "**/app/**/*.jsx", "**/components/**/*.tsx", "**/components/**/*.jsx", "**/pages/**/*.tsx", "**/src/**/*.css", "**/app/**/*.css"],
       "description": "Tailwind CSS v3/v4 版本对齐、完整静态类名、cn() 变体合并与语义主题约定"
     },
@@ -281,8 +281,8 @@
       "status": "stable",
       "rulePath": "frontend/shared/unocss/style.md",
       "requires": [],
-      "conflicts": ["frontend.tailwindcss"],
-      "overlaps": [],
+      "conflicts": [],
+      "overlaps": ["frontend.tailwindcss"],
       "globs": ["**/uno.config.*", "**/unocss.config.*", "**/postcss.config.*", "**/src/**/*.vue", "**/src/**/*.tsx", "**/src/**/*.jsx", "**/app/**/*.tsx", "**/app/**/*.jsx", "**/components/**/*.tsx", "**/components/**/*.jsx", "**/pages/**/*.tsx", "**/src/**/*.css", "**/app/**/*.css"],
       "description": "UnoCSS 原子类、shortcuts、Vite/PostCSS 提取管道与主题约定"
     },

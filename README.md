@@ -312,7 +312,7 @@ rulecast update -g --yes
 | `--rule-language <locale>` | `init` | `zh-CN` | 规则文档语言（当前固定为 `zh-CN`） |
 | `--debug` | 全局 | `false` | 发生未预期错误时在 stderr 输出底层堆栈与内部原因 |
 | `-h, --help` | 全局 | `false` | 显示 CLI 帮助信息并以 `0` 退出 |
-| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.2.0`）并以 `0` 退出 |
+| `-v, --version` | 全局 | `false` | 显示 CLI 版本号（`1.2.1`）并以 `0` 退出 |
 
 ### 4.2 安全写入模型与退出码约定
 
@@ -345,7 +345,7 @@ rulecast update -g --yes
 
 ### 5.2 前端模块（`frontend.*`：15 个模块 / 31 份规则）
 
-| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 互斥 (`conflicts`) | 说明 |
+| Canonical ID | 领域内短名称 | 规则数 | 必需依赖 (`requires`) | 职责重叠提示 (`overlaps`) | 说明 |
 | --- | --- | :---: | --- | --- | --- |
 | `frontend.typescript` | `typescript` | 1 | 无 | 无 | TypeScript 类型、模块和错误处理约定（`--frontend` 默认语言基线） |
 | `frontend.vue` | `vue` | 8 | `frontend.typescript` | `frontend.react`, `frontend.nextjs` | Vue 3 框架、项目结构、组件、响应式、组合式函数、可访问性、性能与测试约定（`--frontend` 默认框架） |

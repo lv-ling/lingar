@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- 解除非必要的前端模块硬互斥限制，改为温和的 `overlaps` 职责重叠提示：`frontend.tailwindcss` 与 `frontend.unocss`、`frontend.nextjs` 与 `frontend.vite`、`frontend.vue` 与 `frontend.react`/`frontend.nextjs` 均支持按需共存安装（覆盖全局模式 `-g`、多应用 Monorepo 与渐进迁移场景），在 `rulecast init` 中按 `a` 全选不再因 `MODULE_CONFLICT` 报错。
+- 修复跨版本升级 CLI 后的 `CATALOG_VERSION_MISMATCH` 交互体验：`rulecast init` 重新初始化时自动允许同步升级至当前 CLI 内置目录版本（仍保留写入前完整变更计划预览与确认）；交互式 `rulecast add` / `remove` / `target add` / `target remove` 在打开选择菜单前即主动检测旧版本锁并询问是否一并升级，避免选完所有模块才报错（`target sync` 与非交互 CI 模式仍严格遵守版本锁）。
+
 ## 1.2.0
 
 - 扩展现代前端规则生态（官方规则目录升级至 `v1.5.0`，共 **27 个模块 / 69 份聚焦规则**）：

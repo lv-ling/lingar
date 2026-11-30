@@ -44,7 +44,7 @@ test('4-layer rule paths separate common, frontend/shared vs framework trees, an
   }
 })
 
-test('react, nextjs, tailwindcss and unocss enforce dependency closures and symmetric conflicts', async () => {
+test('react, nextjs, tailwindcss and unocss resolve closures, allow coexistence with overlap warnings, and conflict engine stays intact', async () => {
   const catalog = await loadCatalog()
   const reactRules = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.react')!)
   const nextRules = resolveCatalogRules(catalog.modules.find((module) => module.id === 'frontend.nextjs')!)
@@ -60,18 +60,34 @@ test('react, nextjs, tailwindcss and unocss enforce dependency closures and symm
   ])
   assert.deepEqual(nextResolution.addedDependencies, ['frontend.react', 'frontend.typescript'])
 
-  for (const conflictingPair of [
-    ['frontend.vue', 'frontend.react'],
-    ['frontend.pinia', 'frontend.react'],
-    ['frontend.nextjs', 'frontend.vite'],
-    ['frontend.tailwindcss', 'frontend.unocss'],
-  ]) {
-    assert.throws(
-      () => resolveModules(catalog, conflictingPair, true),
-      (error: unknown) => error instanceof RuleCastError && error.errorCode === 'MODULE_CONFLICT',
-      `Expected MODULE_CONFLICT for ${conflictingPair.join(' + ')}`,
-    )
+  // Coexistence pairs resolve cleanly with non-blocking overlap notices
+  const cssPair = resolveModules(catalog, ['frontend.tailwindcss', 'frontend.unocss'], true)
+  assert.deepEqual(cssPair.resolved.sort(), ['frontend.tailwindcss', 'frontend.unocss'])
+  assert.ok(cssPair.overlaps.includes('frontend.tailwindcss ↔ frontend.unocss'))
+
+  const nextVitePair = resolveModules(catalog, ['frontend.nextjs', 'frontend.vite'], true)
+  assert.ok(nextVitePair.resolved.includes('frontend.nextjs'))
+  assert.ok(nextVitePair.resolved.includes('frontend.vite'))
+  assert.ok(nextVitePair.overlaps.includes('frontend.nextjs ↔ frontend.vite'))
+
+  const vueReactPair = resolveModules(catalog, ['frontend.vue', 'frontend.react'], true)
+  assert.ok(vueReactPair.resolved.includes('frontend.vue'))
+  assert.ok(vueReactPair.resolved.includes('frontend.react'))
+  assert.ok(vueReactPair.overlaps.includes('frontend.vue ↔ frontend.react'))
+
+  // Verify the resolver's hard MODULE_CONFLICT mechanism still works when a catalog declares explicit conflicts
+  const syntheticConflictCatalog = {
+    ...catalog,
+    modules: catalog.modules.map((module) => (
+      module.id === 'frontend.tailwindcss'
+        ? { ...module, conflicts: ['frontend.unocss'] }
+        : module
+    )),
   }
+  assert.throws(
+    () => resolveModules(syntheticConflictCatalog, ['frontend.tailwindcss', 'frontend.unocss'], true),
+    (error: unknown) => error instanceof RuleCastError && error.errorCode === 'MODULE_CONFLICT',
+  )
 })
 
 test('vue module resolves to 8 focused rule documents under frontend/vue/core/', async () => {

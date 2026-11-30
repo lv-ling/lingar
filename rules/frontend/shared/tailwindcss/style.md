@@ -10,7 +10,7 @@
   - **Tailwind CSS v4**：采用 CSS-first 架构，在全局样式中使用 `@import "tailwindcss";` 与 `@theme { ... }` 声明设计 token，配合 `@tailwindcss/vite` 或 `@tailwindcss/postcss`（默认自动发现源码，无需额外生成 `tailwind.config.js`）。
   - **Tailwind CSS v3**：使用 `@tailwind base; @tailwind components; @tailwind utilities;` 与 `tailwind.config.{js,ts}` 的 `content` 白名单（覆盖真实源码目录并排除 `node_modules`）。严禁在 v4 仓库盲目生成 v3 配置或在 v3 仓库写入 `@theme` 指令。
 - 颜色、圆角、间距与暗色模式统一绑定语义化设计 token（如 `bg-background`、`text-foreground`、`border-border` 与 CSS 变量），避免在组件中散落大量魔法任意值 `bg-[#1f2937]`。
-- 严禁在同一产物中与 UnoCSS 等另一套原子化 CSS 引擎混用，避免层叠顺序混乱与产物体积翻倍。
+- 同一前端子应用内避免同时混用 Tailwind CSS 与 UnoCSS，防止层叠顺序冲突与产物体积膨胀；多应用仓库或全局规则模式下按各自配置文件分别生效。
 
 ## 静态完整类名、变体合并与 `@apply` 节制
 

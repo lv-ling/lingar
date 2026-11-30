@@ -7,7 +7,7 @@ import { CONFIG_PATH, explicitModulesFromConfig, readConfig, shortModuleName, va
 import { resolveGlobalRoot } from '../config/projectRoot.js'
 import { RuleCastError } from '../errors.js'
 import { applyCoordination, prepareCoordination } from '../generation/coordinator.js'
-import { readManifest } from '../manifest/manifest.js'
+import { MANIFEST_PATH, readManifest } from '../manifest/manifest.js'
 import { loadCustomRules } from '../rules/rules.js'
 import { formatPlan } from '../transaction/transaction.js'
 import { AGENTS, type Agent, type Catalog, type CatalogDomainDefinition, type RuleCastConfig, type RuleScope } from '../types.js'
@@ -117,6 +117,7 @@ async function initCommand(options: CommandOptions): Promise<number> {
   const prepared = await prepareCoordination(options.cwd, config, {
     allowDependencies: options.withDeps || interactive,
     force: options.force,
+    allowCatalogUpgrade: true,
   })
   printResolution(prepared.dependencies, prepared.overlaps)
   await authorize(prepared.plan, options)
@@ -133,6 +134,7 @@ async function addCommand(options: CommandOptions): Promise<number> {
   }
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
+  const allowCatalogUpgrade = await resolveCatalogUpgradeAuth(options, catalog)
   const autoAuthorizeDeps = options.withDeps || interactive
 
   let targetIds: string[]
@@ -182,6 +184,7 @@ async function addCommand(options: CommandOptions): Promise<number> {
   const prepared = await prepareCoordination(options.cwd, config, {
     allowDependencies: autoAuthorizeDeps,
     force: options.force,
+    allowCatalogUpgrade,
   })
   const requestedSet = new Set(targetIds)
   const previousResolved = new Set(prepared.previous?.resolvedModules ?? [])
@@ -205,6 +208,7 @@ async function removeCommand(options: CommandOptions): Promise<number> {
   }
   const config = await readConfig(options.cwd, resolveScope(options))
   const catalog = await loadCatalog()
+  const allowCatalogUpgrade = await resolveCatalogUpgradeAuth(options, catalog)
   const moduleMap = catalogMap(catalog)
 
   let targetIds: string[]
@@ -253,7 +257,7 @@ async function removeCommand(options: CommandOptions): Promise<number> {
     return 0
   }
   resolveModules(catalog, explicitModulesFromConfig(config, catalog), true)
-  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force })
+  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force, allowCatalogUpgrade })
   await authorize(prepared.plan, options)
   printResult(await applyCoordination(options.cwd, config, prepared.plan))
   return 0
@@ -328,6 +332,8 @@ async function targetCommand(options: CommandOptions): Promise<number> {
 
   let selectedAgents: Agent[]
   const config = await readConfig(options.cwd, scope)
+  const catalog = await loadCatalog()
+  const allowCatalogUpgrade = await resolveCatalogUpgradeAuth(options, catalog)
   if (rawAgents.length === 0) {
     if (subcommand === 'add') {
       const unenabled = INTERACTIVE_AGENT_ORDER.filter((agent) => !config.agents.includes(agent))
@@ -373,7 +379,7 @@ async function targetCommand(options: CommandOptions): Promise<number> {
     config.agents = config.agents.filter((item) => !removeSet.has(item))
   }
   if (config.agents.length === 0) throw new RuleCastError('至少保留一个目标 Agent', { errorCode: 'AGENT_REQUIRED' })
-  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force })
+  const prepared = await prepareCoordination(options.cwd, config, { allowDependencies: true, force: options.force, allowCatalogUpgrade })
   await authorize(prepared.plan, options)
   printResult(await applyCoordination(options.cwd, config, prepared.plan))
   return 0
@@ -769,6 +775,35 @@ async function interactiveConfig(options: CommandOptions, catalog: Catalog): Pro
   }
 
   return configFromOptions(options, catalog)
+}
+
+async function resolveCatalogUpgradeAuth(options: CommandOptions, catalog: Catalog): Promise<boolean> {
+  const scope = resolveScope(options)
+  const hasManifest = await access(path.join(options.cwd, MANIFEST_PATH)).then(() => true, () => false)
+  if (!hasManifest) return false
+  const previous = await readManifest(options.cwd, scope)
+  if (previous.catalog.version === catalog.version) return false
+  if (!isInteractive(options)) {
+    throw new RuleCastError(`当前 CLI 无法按锁定 catalog ${previous.catalog.version} 重建`, {
+      exitCode: 2,
+      errorCode: 'CATALOG_VERSION_MISMATCH',
+      recovery: '使用匹配版本的 CLI，或显式执行 update。',
+    })
+  }
+  const confirmed = await confirm({
+    message: `当前目录 catalog 锁为 ${previous.catalog.version}（当前 CLI 为 ${catalog.version}），是否随本次操作同步升级？`,
+    initialValue: true,
+    input: getInput(options),
+    output: getOutput(options),
+  })
+  if (!confirmed) {
+    throw new RuleCastError(`当前 CLI 无法按锁定 catalog ${previous.catalog.version} 重建`, {
+      exitCode: 2,
+      errorCode: 'CATALOG_VERSION_MISMATCH',
+      recovery: '使用匹配版本的 CLI，或显式执行 update。',
+    })
+  }
+  return true
 }
 
 async function authorize(plan: Awaited<ReturnType<typeof prepareCoordination>>['plan'], options: CommandOptions): Promise<void> {

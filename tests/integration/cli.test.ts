@@ -511,7 +511,7 @@ test('global conflict and isolation checks protect disk and prevent cross-scope 
   assert.match(accidentalGlobalInitOnProject.stderr, /CONFIG_INVALID/u)
 })
 
-test('react, nextjs, tailwindcss and unocss stacks generate rules cleanly and enforce mutual exclusions', async () => {
+test('react, nextjs, tailwindcss and unocss stacks generate rules cleanly, allow coexistence with overlap hints, and re-init upgrades old catalog locks', async () => {
   const nextProject = await mkdtemp(path.join(tmpdir(), 'rulecast-nextjs-tailwind-'))
   const nextInit = run(nextProject, [
     'init',
@@ -530,19 +530,20 @@ test('react, nextjs, tailwindcss and unocss stacks generate rules cleanly and en
   assert.equal(run(nextProject, ['diff']).status, 0)
   assert.equal(run(nextProject, ['doctor']).status, 0)
 
-  // Adding UnoCSS alongside Tailwind CSS must fail with MODULE_CONFLICT
-  const conflictUno = run(nextProject, ['add', 'unocss', '--yes'])
-  assert.equal(conflictUno.status, 1)
-  assert.match(conflictUno.stderr, /MODULE_CONFLICT/u)
+  // Adding UnoCSS and Vite alongside Next.js + Tailwind CSS is allowed and warns about overlap
+  const addUno = run(nextProject, ['add', 'unocss', 'vite', '--yes'])
+  assert.equal(addUno.status, 0, addUno.stderr)
+  assert.match(addUno.stderr, /职责重叠：/u)
+  assert.match(await readFile(path.join(nextProject, '.cursor/rules/rulecast-frontend-unocss.mdc'), 'utf8'), /@unocss\/postcss/u)
+  assert.equal(run(nextProject, ['doctor']).status, 0)
 
-  // Adding Vite alongside Next.js must fail with MODULE_CONFLICT
-  const conflictVite = run(nextProject, ['add', 'vite', '--yes'])
-  assert.equal(conflictVite.status, 1)
-  assert.match(conflictVite.stderr, /MODULE_CONFLICT/u)
+  // Re-running init on a project locked to an older catalog (1.4.0) seamlessly upgrades to 1.5.0
+  const manifestPath = path.join(nextProject, '.rulecast/manifest.json')
+  const oldManifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
+  oldManifest.catalog.version = '1.4.0'
+  await writeFile(manifestPath, `${JSON.stringify(oldManifest, null, 2)}\n`)
 
-  // React + Vite + UnoCSS SPA succeeds, while mixing Vue Pinia fails with MODULE_CONFLICT
-  const reactProject = await mkdtemp(path.join(tmpdir(), 'rulecast-react-unocss-'))
-  const reactInit = run(reactProject, [
+  const reInit = run(nextProject, [
     'init',
     '--frontend',
     '--frontend-framework', 'react',
@@ -551,12 +552,9 @@ test('react, nextjs, tailwindcss and unocss stacks generate rules cleanly and en
     '--with-deps',
     '--yes',
   ])
-  assert.equal(reactInit.status, 0, reactInit.stderr)
-  assert.match(await readFile(path.join(reactProject, '.cursor/rules/rulecast-frontend-react-hooks-state.mdc'), 'utf8'), /useEffect/u)
-  assert.match(await readFile(path.join(reactProject, '.cursor/rules/rulecast-frontend-unocss.mdc'), 'utf8'), /@unocss\/postcss/u)
-  assert.equal(run(reactProject, ['doctor']).status, 0)
-
-  const conflictPinia = run(reactProject, ['add', 'pinia', '--with-deps', '--yes'])
-  assert.equal(conflictPinia.status, 1)
-  assert.match(conflictPinia.stderr, /MODULE_CONFLICT/u)
+  assert.equal(reInit.status, 0, reInit.stderr)
+  const upgradedManifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { catalog: { version: string } }
+  assert.equal(upgradedManifest.catalog.version, '1.5.0')
+  assert.match(await readFile(path.join(nextProject, '.cursor/rules/rulecast-frontend-react-hooks-state.mdc'), 'utf8'), /useEffect/u)
+  assert.equal(run(nextProject, ['doctor']).status, 0)
 })
